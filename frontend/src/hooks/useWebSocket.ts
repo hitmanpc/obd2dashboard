@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ObdData, SpeedUnit, WebSocketHookReturn } from '../types';
 
+const STALE_AFTER_MS = 3000;
+
 export function getWebSocketUrl(location: Pick<Location, 'href' | 'protocol'>, development: boolean): string {
   const url = new URL('/ws', location.href);
   url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -11,6 +13,7 @@ export function getWebSocketUrl(location: Pick<Location, 'href' | 'protocol'>, d
 
 export const useWebSocket = (): WebSocketHookReturn => {
   const [data, setData] = useState<ObdData>({});
+  const [isStale, setIsStale] = useState(false);
   const [isConnected, setIsConnected] = useState(false);
   const speedUnit: SpeedUnit = data.SpeedUnit === 'km/h' ? 'km/h' : 'mph';
   const ws = useRef<WebSocket | null>(null);
@@ -24,24 +27,48 @@ export const useWebSocket = (): WebSocketHookReturn => {
   useEffect(() => {
     const url = getWebSocketUrl(window.location, process.env.NODE_ENV === 'development');
     let reconnectTimer: number | undefined;
+    let expiryTimer: number | undefined;
+
+    const expire = () => {
+      window.clearTimeout(expiryTimer);
+      setIsStale(true);
+      setData(({ SpeedUnit }) => ({ SpeedUnit }));
+    };
 
     const connect = () => {
       const socket = new WebSocket(url);
+      let lastSample = -Infinity;
       ws.current = socket;
 
       socket.onopen = () => setIsConnected(true);
       socket.onmessage = (event: MessageEvent) => {
+        let frame: ObdData;
         try {
-          const newData: ObdData = JSON.parse(event.data);
-          if (newData.SpeedUnit === 'mph' || newData.SpeedUnit === 'km/h') {
-            setData(newData);
-          }
-        } catch (error) {
-          console.error('Failed to parse message:', error);
+          frame = JSON.parse(event.data);
+        } catch {
+          return;
         }
+        if (frame?.SpeedUnit !== 'mph' && frame?.SpeedUnit !== 'km/h') return;
+
+        // Use elapsed browser time, since the Pi clock may be out of sync.
+        // When timestamps exist, replayed samples must not reset the timer.
+        if (frame.timestamp !== undefined) {
+          if (typeof frame.timestamp !== 'string') return;
+          const sampled = Date.parse(frame.timestamp);
+          if (!Number.isFinite(sampled) || sampled <= lastSample) return;
+          lastSample = sampled;
+        }
+
+        window.clearTimeout(expiryTimer);
+        expiryTimer = window.setTimeout(expire, STALE_AFTER_MS);
+        setIsStale(false);
+        // Each frame is a snapshot. Never carry a missing PID into the next one.
+        setData(frame);
       };
 
       socket.onclose = () => {
+        socket.onmessage = null;
+        if (expiryTimer !== undefined) expire();
         setIsConnected(false);
         reconnectTimer = window.setTimeout(connect, 3000);
       };
@@ -50,6 +77,7 @@ export const useWebSocket = (): WebSocketHookReturn => {
     connect();
     return () => {
       window.clearTimeout(reconnectTimer);
+      window.clearTimeout(expiryTimer);
       if (ws.current) {
         ws.current.onclose = null;
         ws.current.onmessage = null;
@@ -60,5 +88,5 @@ export const useWebSocket = (): WebSocketHookReturn => {
     };
   }, []);
 
-  return { data, speedUnit, toggleSpeedUnit, isConnected };
+  return { data, speedUnit, toggleSpeedUnit, isConnected, isStale };
 };

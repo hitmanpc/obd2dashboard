@@ -6,11 +6,11 @@ import MustangDashboard from './components/MustangDashboard';
 
 
 function App(): JSX.Element {
-  const { data, speedUnit, toggleSpeedUnit, isConnected } = useWebSocket();
+  const { data, speedUnit, toggleSpeedUnit, isConnected, isStale } = useWebSocket();
 
   return (
     <main className="dashboard-stage">
-      <MustangDashboard data={data} speedUnit={speedUnit} />
+      <MustangDashboard data={data} speedUnit={speedUnit} isStale={isStale} />
       <ControlPanel
         speedUnit={speedUnit}
         onToggleSpeedUnit={toggleSpeedUnit}

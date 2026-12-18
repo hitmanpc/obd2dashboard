@@ -43,7 +43,7 @@ describe('WebSocket recovery', () => {
     })));
     expect(result.current.data.RPM).toBe('850');
     expect(result.current.speedUnit).toBe('mph');
-    second.onclose();
+    act(() => second.onclose());
     unmount();
     jest.advanceTimersByTime(3000);
     expect(createSocket).toHaveBeenCalledTimes(2);

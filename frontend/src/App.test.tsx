@@ -20,7 +20,7 @@ const mockDashboardData: ObdData = {
   OilPressure: '58',
   TransTemp: '180',
   EngineTemp: '210',
-  CoolantTemp: '195',
+  CoolantTemp: '90',
   Odometer: '1964.5',
   FuelLevel: '65',
   RangeToEmpty: '289',
@@ -96,38 +96,69 @@ describe('MustangDashboard', () => {
     expect(within(selector).getByText('D')).toHaveClass('muted-text');
   });
 
-  test('uses existing fallbacks and leaves unavailable oil pressure unfilled', () => {
-    render(<MustangDashboard data={{ OilTemp: '200' }} speedUnit="mph" />);
+  test('omits placeholders and does not infer pressure, drive mode or gear from other readings', () => {
+    const { container } = render(
+      <MustangDashboard data={{ OilTemp: '200', DriveMode: 'D' }} speedUnit="mph" />
+    );
 
-    expect(screen.getByLabelText('Selected gear N')).toBeInTheDocument();
-    expect(screen.getByLabelText('Speed 0 miles per hour')).toBeInTheDocument();
-    expect(screen.getByLabelText('Tachometer 0 RPM')).toBeInTheDocument();
-    expect(screen.getByLabelText('Oil pressure unavailable')).toBeInTheDocument();
-    expect(screen.getByText('001964.5')).toBeInTheDocument();
-    expect(screen.getByText('mi to E')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Unavailable');
+    for (const name of ['Selected gear', 'Speed', 'Tachometer', 'Oil pressure', 'Transmission selector',
+      'Fuel level', 'Engine temperature', 'Coolant temperature', 'Transmission temperature']) {
+      expect(screen.getByLabelText(`${name} unavailable`)).toBeInTheDocument();
+    }
+    expect(screen.getByRole('img')).toHaveAccessibleDescription(/Speed unavailable, RPM unavailable, gear unavailable/);
+    expect(screen.queryByLabelText('Sport Plus')).not.toBeInTheDocument();
+    expect(screen.getByText('— RPM')).toBeInTheDocument();
+    for (const id of ['speedValue', 'gearValue', 'rangeValue', 'odometerValue']) {
+      expect(container.querySelector(`[id$="-${id}"]`)).toHaveTextContent('—');
+    }
+    expect(container.querySelector('.drive-text')).toBeNull();
+    expect(container.querySelector('[id$="-speedMarker"]')).toBeNull();
   });
 
-  test('accepts the legacy coolant temperature key and clamps gauge fills', () => {
+  test('displays real zeros and converts Celsius before scaling the coolant gauge', () => {
+    const { container } = render(
+      <MustangDashboard data={{
+        RPM: '0', Speed: '0', OilPressure: '0', TransTemp: '0', EngineTemp: '0', CoolantTemp: '0',
+        FuelLevel: '0', RangeToEmpty: '0', Odometer: '0',
+      }} speedUnit="mph" />
+    );
+
+    expect(screen.getByRole('status')).toHaveTextContent('Source unknown');
+    expect(screen.getByText('0 RPM')).toBeInTheDocument();
+    expect(screen.getByText('0 PSI')).toBeInTheDocument();
+    expect(screen.getAllByText('0°F')).toHaveLength(2);
+    expect(screen.getByText('000000.0')).toBeInTheDocument();
+    expect(screen.getByLabelText('Speed 0 miles per hour')).toBeInTheDocument();
+    expect(screen.getByLabelText('Coolant temperature 32 degrees Fahrenheit')).toBeInTheDocument();
+    expect(screen.getByLabelText('Fuel level 0 percent')).toBeInTheDocument();
+    expect(container.querySelector('[id$="-rangeValue"]')).toHaveTextContent('0');
+    expect(container.querySelector('[id$="-fuelArc"]')).toHaveAttribute('stroke-dasharray', '0 100');
+    expect(container.querySelector('[id$="-speedMarker"]')).toBeInTheDocument();
+  });
+
+  test('accepts the legacy coolant key, clamps valid gauge fills and rejects malformed readings', () => {
     const { container, rerender } = render(
       <MustangDashboard data={{
-        ...mockDashboardData, CoolantTemp: undefined, 'Coolant Temp': '260',
-        RPM: '12000', FuelLevel: '150',
+        ...mockDashboardData, CoolantTemp: undefined, 'Coolant Temp': '130',
+        RPM: '12000', FuelLevel: '100',
       }} speedUnit="km/h" />
     );
 
-    expect(screen.getByLabelText('Coolant temperature 260 degrees Fahrenheit')).toBeInTheDocument();
+    expect(screen.getByLabelText('Coolant temperature 266 degrees Fahrenheit')).toBeInTheDocument();
     expect(container.querySelector('[id$="-coolantArc"]')).toHaveAttribute('stroke-dasharray', '100 100');
     expect(container.querySelector('[id$="-fuelArc"]')).toHaveAttribute('stroke-dasharray', '100 100');
     expect(container.querySelector('[id$="-tachFill"]')).toHaveAttribute('stroke-dasharray', '1000.00 1000');
 
     rerender(<MustangDashboard data={{
-      RPM: '-100', Speed: 'invalid', FuelLevel: '-20', CoolantTemp: 'Infinity',
+      RPM: '-100', Speed: '42 invalid', FuelLevel: '-20', CoolantTemp: 'Infinity',
+      Gear: 'NO DATA', EngineTemp: ' ', GearSelector: 'unrecognized', Source: 'live',
     }} speedUnit="km/h" />);
 
-    expect(container.querySelector('[id$="-fuelArc"]')).toHaveAttribute('stroke-dasharray', '0 100');
-    expect(container.querySelector('[id$="-tachFill"]')).toHaveAttribute('stroke-dasharray', '0.00 1000');
-    expect(screen.getByLabelText('Speed 0 kilometers per hour')).toBeInTheDocument();
-    expect(container.innerHTML).not.toMatch(/NaN|Infinity/);
+    expect(screen.getByRole('status')).toHaveTextContent('Unavailable');
+    expect(screen.getByLabelText('Speed unavailable')).toBeInTheDocument();
+    expect(screen.getByLabelText('Fuel level unavailable')).toBeInTheDocument();
+    expect(container.innerHTML).not.toMatch(/NaN|Infinity|NO DATA/);
   });
 });
 
@@ -234,7 +265,7 @@ describe('BottomInfoBar', () => {
   });
 
   test('renders the selected gear and fuel level state', () => {
-    const { container } = render(
+    render(
       <BottomInfoBar
         odometer={1964.5}
         gearSelector="S"

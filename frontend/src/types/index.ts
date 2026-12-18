@@ -16,6 +16,7 @@ export interface ObdData {
   RangeToEmpty?: string;
   GearSelector?: string;
   SpeedUnit?: string;
+  Source?: 'live' | 'simulated';
   timestamp?: string;
   [key: string]: string | undefined;
 }
@@ -24,6 +25,7 @@ export type SpeedUnit = 'km/h' | 'mph';
 
 export interface WebSocketHookReturn {
   data: ObdData;
+  isStale: boolean;
   isConnected: boolean;
   speedUnit: SpeedUnit;
   toggleSpeedUnit: () => void;
