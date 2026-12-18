@@ -34,7 +34,10 @@ payload bytes.
 | `FuelLevel` | `012F` | A × 100 / 255 percent. The display rounds to a whole percent. |
 | `ModuleVoltage` | `0142` | (256 × A + B) / 1000 V at the control module, displayed to two decimals. |
 
-Each socket starts in mph. Send `toggle_speed_unit` to switch that socket.
+Sockets start in mph unless the client requests `/ws?unit=km%2Fh`.
+Send `toggle_speed_unit` to switch only that socket. The dashboard remembers
+the confirmed unit for reconnects and saves it in browser storage when
+available. Private profiles and other origins have separate settings.
 The response pairs `Speed` with its `SpeedUnit`. Temperature units stay fixed.
 
 The following instruments have no configured backend source. The dashboard

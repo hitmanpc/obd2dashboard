@@ -2,6 +2,22 @@ import { useEffect, useRef, useState } from 'react';
 import { ObdData, SpeedUnit, WebSocketHookReturn } from '../types';
 
 const STALE_AFTER_MS = 3000;
+const UNIT_KEY = 'obd2dashboard.speedUnit';
+
+const KIOSK_UNIT = 'http://127.0.0.1:3081/unit';
+
+export function isLocalKiosk(location: URL): boolean {
+  return location.origin === 'http://127.0.0.1:3000' && location.searchParams.get('kiosk') === '1';
+}
+
+function readUnit(key: string): SpeedUnit | undefined {
+  try {
+    const unit = localStorage.getItem(key);
+    if (unit === 'km/h' || unit === 'mph') return unit;
+  } catch {
+    // Try the local kiosk helper when storage is disabled.
+  }
+}
 
 export function getWebSocketUrl(location: Pick<Location, 'href' | 'protocol'>, development: boolean): string {
   const url = new URL('/ws', location.href);
@@ -25,7 +41,13 @@ export const useWebSocket = (): WebSocketHookReturn => {
   };
 
   useEffect(() => {
-    const url = getWebSocketUrl(window.location, process.env.NODE_ENV === 'development');
+    const url = new URL(getWebSocketUrl(window.location, process.env.NODE_ENV === 'development'));
+    const kiosk = isLocalKiosk(new URL(window.location.href));
+    const key = kiosk ? UNIT_KEY + '.kiosk' : UNIT_KEY;
+    const saved = readUnit(key);
+    let preference: SpeedUnit = saved ?? 'mph';
+    let pendingSave = Promise.resolve();
+    const controller = new AbortController();
     let reconnectTimer: number | undefined;
     let expiryTimer: number | undefined;
 
@@ -36,7 +58,9 @@ export const useWebSocket = (): WebSocketHookReturn => {
     };
 
     const connect = () => {
-      const socket = new WebSocket(url);
+      if (preference === 'km/h') url.searchParams.set('unit', preference);
+      else url.searchParams.delete('unit');
+      const socket = new WebSocket(url.toString());
       let lastSample = -Infinity;
       ws.current = socket;
 
@@ -59,6 +83,26 @@ export const useWebSocket = (): WebSocketHookReturn => {
           lastSample = sampled;
         }
 
+        // Save only the unit confirmed by a valid server snapshot.
+        if (frame.SpeedUnit !== preference) {
+          preference = frame.SpeedUnit;
+          if (kiosk) {
+            const body = preference;
+            // Preserve confirmation order even when the driver toggles rapidly.
+            pendingSave = pendingSave.then(async () => {
+              try {
+                await fetch(KIOSK_UNIT, { method: 'POST', body, keepalive: true });
+              } catch {
+                // The local launcher may predate the preference helper.
+              }
+            });
+          }
+          try {
+            localStorage.setItem(key, preference);
+          } catch {
+            // Restricted browser storage still allows in-page reconnects.
+          }
+        }
         window.clearTimeout(expiryTimer);
         expiryTimer = window.setTimeout(expire, STALE_AFTER_MS);
         setIsStale(false);
@@ -74,8 +118,25 @@ export const useWebSocket = (): WebSocketHookReturn => {
       };
     };
 
-    connect();
+    let disposed = false;
+    if (kiosk && !saved) {
+      const timeout = window.setTimeout(() => controller.abort(), 1000);
+      fetch(KIOSK_UNIT, { signal: controller.signal })
+        .then(response => response.ok ? response.text() : '')
+        .then(unit => {
+          if (unit === 'km/h' || unit === 'mph') preference = unit;
+        })
+        .catch(() => { /* Continue with mph if the helper is offline. */ })
+        .finally(() => {
+          window.clearTimeout(timeout);
+          if (!disposed) connect();
+        });
+    } else {
+      connect();
+    }
     return () => {
+      disposed = true;
+      controller.abort();
       window.clearTimeout(reconnectTimer);
       window.clearTimeout(expiryTimer);
       if (ws.current) {

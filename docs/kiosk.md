@@ -51,8 +51,20 @@ to update and relaunch just this kiosk, or reinstall and log in again.
 The kiosk uses an Incognito session in its own runtime directory for the
 local dashboard. Chromium's [basic password store](https://chromium.googlesource.com/chromium/src/+/HEAD/docs/linux/password_storage.md)
 avoids a login keyring prompt and does not encrypt saved passwords. Never
-use this kiosk for sign-ins. Site preferences clear when the private session
-ends. The launcher does not modify the desktop keyring or login settings.
+use this kiosk for sign-ins. The launcher starts a Python 3 helper on loopback
+port 3081 to keep the confirmed speed unit across private sessions. Only
+the local `?kiosk=1` page uses it. The helper accepts requests from the
+dashboard origin and stores only `mph` or `km/h` in
+`${XDG_STATE_HOME:-~/.local/state}/obd2dashboard/speed-unit`. Uninstall
+retains this file. Other browser state clears when the private session ends.
+Refresh older launchers to install the helper. If the helper is unavailable,
+the dashboard still works with session storage and defaults to mph on a
+fresh launch. Check `unit.log` beside the preference file for startup errors.
+
+To verify persistence, select km/h, wait for a reading, then check the unit
+after a WebSocket reconnect, a reload, a kiosk refresh and an agreed reboot
+separately. Keep an independent LAN browser in mph throughout.
+The launcher does not modify the desktop keyring or login settings.
 
 Check `~/.local/state/obd2dashboard/browser.log` for
 Chromium startup errors. A custom desktop must process XDG autostart entries.

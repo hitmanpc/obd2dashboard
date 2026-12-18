@@ -13,7 +13,7 @@ trap cleanup EXIT
 export HOME="$sandbox/Pi user"
 unset DISPLAY WAYLAND_DISPLAY XDG_RUNTIME_DIR XDG_STATE_HOME XDG_CONFIG_HOME
 # Keep real browsers, desktop commands and the network out of these tests.
-for tool in bash mkdir grep install dirname flock rm mv mktemp rmdir; do
+for tool in python3 bash mkdir grep install dirname flock rm mv mktemp rmdir; do
     ln -s "$(command -v "$tool")" "$sandbox/$tool"
 done
 mkdir -p "$HOME/.config/autostart"
@@ -76,13 +76,41 @@ for platform in x11 wayland; do
     grep -Fq 'http://127.0.0.1:3000/?kiosk=1' "$HOME/launches"
     grep -Fq -- '--incognito --password-store=basic' "$HOME/launches"
     grep -Fq -- "/obd2dashboard-kiosk" "$HOME/launches"
+    python3 - "$platform" <<'CHECK'
+from http.client import HTTPConnection
+import sys
+import time
+
+def request(origin, body=None):
+    connection = HTTPConnection("127.0.0.1", 3081, timeout=2)
+    connection.request("GET" if body is None else "POST", "/unit", body, {"Origin": origin})
+    response = connection.getresponse()
+    return response.status, response.read()
+
+local = "http://127.0.0.1:3000"
+for attempt in range(50):
+    try:
+        initial = request(local)
+        break
+    except ConnectionRefusedError:
+        time.sleep(.05)
+else:
+    raise AssertionError("Preference helper did not start")
+
+# The second desktop starts a fresh helper and reads the first session's unit.
+assert initial == (200, b"" if sys.argv[1] == "x11" else b"km/h")
+assert request(local, "km/h") == (200, b"km/h")
+assert request(local, "bad")[0] == 400
+assert request("http://example.com", "mph")[0] == 403
+assert request(local) == (200, b"km/h")
+CHECK
     bash kiosk.sh refresh
     [[ -f $entry && -f $launcher ]]
     bash kiosk.sh uninstall
     wait "$supervisor"
     unset supervisor
     grep -q stopped "$HOME/launches"
-    [[ ! -e $entry && ! -e $launcher ]]
+    [[ ! -e $entry && ! -e $launcher && ! -e $(dirname "$launcher")/kiosk-unit.py ]]
     rm "$HOME/crashed" "$HOME/ready"
 done
 echo "Kiosk desktop and recovery checks passed."
