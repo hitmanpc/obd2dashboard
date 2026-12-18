@@ -11,6 +11,8 @@ import time
 
 HOME = Path.home()
 STATE = HOME / ".local/state/obd2dashboard"
+RUNTIME = Path("/run/user") / str(os.getuid())
+PROFILES = (STATE / "profile", RUNTIME / "obd2dashboard-kiosk", STATE / "obd2dashboard-kiosk")
 ENTRY = HOME / ".config/autostart/obd2dashboard.desktop"
 URL = "http://127.0.0.1:3000/?kiosk=1"
 
@@ -75,8 +77,8 @@ def browser(pid, platform):
             # The Chromium network service can use a different process title.
             if "chrom" in (proc / "comm").read_text().lower():
                 args = arguments((proc / "cmdline").read_bytes())
-                if all(arg in args for arg in ("--kiosk", URL, "--ozone-platform=" + platform,
-                                               "--user-data-dir=" + str(STATE / "profile"))):
+                if (all(arg in args for arg in ("--kiosk", URL, "--ozone-platform=" + platform))
+                        and any("--user-data-dir=" + str(path) in args for path in PROFILES)):
                     return pid
             status = (proc / "status").read_text()
             pid = int(re.search(r"^PPid:\s+(\d+)", status, re.M)[1])
@@ -175,13 +177,13 @@ def stop_test():
 
 
 def browser_status(platform):
-    profile = "--user-data-dir=" + str(STATE / "profile")
     for proc in Path("/proc").glob("[0-9]*"):
         try:
             if proc.stat().st_uid != os.getuid() or "chrom" not in (proc / "comm").read_text().lower():
                 continue
             args = arguments((proc / "cmdline").read_bytes())
-            if profile in args and not any(arg.startswith("--type=") for arg in args):
+            if (any("--user-data-dir=" + str(path) in args for path in PROFILES)
+                    and not any(arg.startswith("--type=") for arg in args)):
                 print(f"Dedicated Chromium PID {proc.name} kiosk={'--kiosk' in args} "
                       f"url={URL in args} platform={'--ozone-platform=' + platform in args}")
         except (FileNotFoundError, PermissionError, ProcessLookupError):
@@ -208,7 +210,7 @@ def diagnostics():
 def main(operation):
     sessions = list(desktops())
     subprocess.run(["bash", "kiosk.sh", "status"], check=True)
-    runtime = Path("/run/user") / str(os.getuid())
+    runtime = RUNTIME
     print("Local Wayland sockets:", sum(p.is_socket() for p in runtime.glob("wayland-*")))
     for name in ("labwc", "wayfire", "lxsession", "Xwayland"):
         if subprocess.run(["pgrep", "-u", str(os.getuid()), "-x", name],
@@ -243,7 +245,9 @@ def main(operation):
     browser_status(desktop["Type"])
     if operation == "status":
         return
-    if operation == "start":
+    if operation == "refresh":
+        subprocess.run(["bash", "kiosk.sh", "refresh"], check=True)
+    if operation in ("start", "refresh"):
         # Launch the actual XDG entry. A transient user service keeps the
         # desktop process independent of the runner's lifetime.
         lock = STATE / "lock"
@@ -257,6 +261,6 @@ def main(operation):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] not in (["start"], ["status"], ["stop-test"], ["verify"]):
-        raise SystemExit("Usage: python3 verify-kiosk.py start|status|stop-test|verify")
+    if sys.argv[1:] not in (["start"], ["refresh"], ["status"], ["stop-test"], ["verify"]):
+        raise SystemExit("Usage: python3 verify-kiosk.py start|refresh|status|stop-test|verify")
     main(sys.argv[1])

@@ -15,6 +15,7 @@ on:
           - install-kiosk
           - kiosk-status
           - stop-kiosk-test
+          - refresh-kiosk
           - start-kiosk
           - verify-kiosk
           - uninstall-kiosk
@@ -54,6 +55,7 @@ jobs:
             install-kiosk) bash ./kiosk.sh install && bash ./kiosk.sh status ;;
             kiosk-status) python3 -u verify-kiosk.py status ;;
             stop-kiosk-test) python3 -u verify-kiosk.py stop-test ;;
+            refresh-kiosk) python3 -u verify-kiosk.py refresh ;;
             start-kiosk) python3 -u verify-kiosk.py start ;;
             verify-kiosk) python3 -u verify-kiosk.py verify ;;
             uninstall-kiosk) bash ./kiosk.sh uninstall ;;

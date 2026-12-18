@@ -28,6 +28,19 @@ stop_browser() {
 }
 
 case ${1:-status} in
+    refresh)
+        managed "$entry" && managed "$launcher" || fail "No managed kiosk installation."
+        check_desktop
+        # Let the running supervisor stop its own browser. Do not touch other sessions.
+        paused=$(mktemp -d "$(dirname "$entry")/.kiosk-refresh.XXXXXX")
+        trap 'if [[ -f "$paused/entry" ]]; then mv "$paused/entry" "$entry"; fi; rmdir "$paused"' EXIT
+        mv "$entry" "$paused/entry"
+        if [[ -f "$state/lock" ]]; then
+            flock -w 25 "$state/lock" true || fail "The existing kiosk did not stop."
+        fi
+        install -m 755 "$0" "$launcher"
+        echo "Kiosk launcher refreshed."
+        ;;
     install|uninstall)
         for file in "$entry" "$launcher"; do
             if [[ -e "$file" || -L "$file" ]] && ! managed "$file"; then
@@ -80,13 +93,17 @@ DESKTOP
         flock -n 9 || exit 0
         trap 'exit 0' INT TERM HUP
         trap stop_browser EXIT
+        # Use a private session for the local dashboard only. Never request
+        # the desktop login keyring or open the regular Chromium profile.
+        profile="${XDG_RUNTIME_DIR:-$state}/obd2dashboard-kiosk"
+        mkdir -m 700 -p "$profile"
         while managed "$entry"; do
             if ! curl -fsS --max-time 3 "$url" | grep -F 'id="root"' >/dev/null; then
                 sleep 2
                 continue
             fi
-            "$browser" --ozone-platform="$platform" --user-data-dir="$state/profile" \
-                --kiosk --no-first-run --no-default-browser-check --noerrdialogs \
+            "$browser" --ozone-platform="$platform" --user-data-dir="$profile" \
+                --kiosk --incognito --password-store=basic --no-first-run --no-default-browser-check --noerrdialogs \
                 --disable-session-crashed-bubble "$url" 9>&- >"$state/browser.log" 2>&1 &
             child=$!
             while kill -0 "$child" 2>/dev/null; do
@@ -98,5 +115,5 @@ DESKTOP
             sleep 2
         done
         ;;
-    *) fail "Usage: bash kiosk.sh install|uninstall|status|run" ;;
+    *) fail "Usage: bash kiosk.sh install|refresh|uninstall|status|run" ;;
 esac
