@@ -1,7 +1,5 @@
 # 🚗 OBD2 Dashboard - Quick Start (Raspberry Pi)
 
-For a [standalone emulator on port 3001](docs/raspberry-pi-deployment.md#test-the-emulator-alongside-an-existing-installation), use the dedicated Compose file. It needs no USB adapter and can run alongside another dashboard.
-
 Deploy your OBD2 Dashboard on Raspberry Pi in just a few commands!
 
 ## ⚡ Quick Install
@@ -23,16 +21,24 @@ sudo reboot
 
 ### 2. Deploy the Application
 
-Connect the adapter first. The default is `/dev/ttyUSB0`. To change it, run
-`export OBD_DEVICE=/dev/ttyACM0` with your actual device before installing.
+Use a single checkout for both modes. For a fresh installation without
+a USB adapter, run the installer with the emulator selected. With no mode
+configured, existing installations continue to use vehicle mode.
 
 ```bash
 # Download outside the Git checkout
 cd "$HOME"
 curl -fsSL https://raw.githubusercontent.com/hitmanpc/obd2dashboard/main/deploy-pi.sh -o deploy-pi.sh
 chmod +x deploy-pi.sh
-./deploy-pi.sh
+OBD_MODE=emulator ./deploy-pi.sh
+cd ~/Documents/obd2dashboard
+# For a fresh checkout only. Preserve any existing .env settings.
+test -e .env || printf 'OBD_MODE=emulator\nOBD_DEVICE=/dev/ttyUSB0\n' > .env
 ```
+
+For a real adapter, set `OBD_MODE=vehicle` and the correct `OBD_DEVICE`
+in that same `.env` file and run `bash deploy-pi.sh --local`.
+See [mode selection and verification](docs/raspberry-pi-deployment.md#dashboard-mode).
 
 ### 3. Access Your Dashboard
 - Open browser and go to: `http://[your-pi-ip]:3000`
@@ -43,14 +49,15 @@ chmod +x deploy-pi.sh
 ```bash
 cd ~/Documents/obd2dashboard
 
+# Use docker-compose.emulator.yml in emulator mode.
 # View logs
 docker compose -f docker-compose.prod.yml logs -f
 
 # Stop application
 docker compose -f docker-compose.prod.yml down
 
-# Start application
-docker compose -f docker-compose.prod.yml up -d
+# Start application using the saved mode
+bash deploy-pi.sh --local
 
 # Update to latest version
 ./deploy-pi.sh

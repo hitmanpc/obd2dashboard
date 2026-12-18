@@ -1,11 +1,12 @@
-# Standalone browser test stack. Keep serial traffic and backend ports internal.
-name: obd2-emulator
+# Permanent Pi dashboard using a simulated adapter. No USB devices.
 services:
   obd_emulator:
     build: ./emulator
     restart: unless-stopped
 
   obd_backend:
+    ports:
+      - "127.0.0.1:8000:8000"
     build:
       context: ./backend
       target: development
@@ -26,7 +27,7 @@ services:
       context: ./frontend
       target: production
     ports:
-      - "${EMULATOR_HTTP_PORT:-3001}:3000"
+      - "3000:3000"
     depends_on:
       obd_backend:
         condition: service_healthy
@@ -42,5 +43,5 @@ services:
     profiles: [check]
     image: node:22-alpine
     volumes:
-      - ./tests/emulator.mjs:/check.mjs:ro
-    command: ["node", "/check.mjs", "http://react_frontend:3000"]
+      - ./tests/check-telemetry.mjs:/check.mjs:ro
+    command: ["node", "/check.mjs", "simulated"]

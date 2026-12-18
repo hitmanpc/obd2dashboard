@@ -6,6 +6,7 @@ services:
     container_name: obd_backend
     environment:
       - OBD_PORT=/dev/ttyUSB0
+      - OBD_SOURCE=live
       - ASPNETCORE_ENVIRONMENT=Production
       # Use /dev/serial0 or /dev/ttyAMA0 for Raspberry Pi GPIO UART
       # Use /dev/ttyUSB0 for USB-to-OBD2 adapters
@@ -56,3 +57,11 @@ services:
     restart: unless-stopped
     profiles:
       - with-nginx  # Use with: docker compose -f docker-compose.prod.yml --profile with-nginx up
+
+  # Only run when explicitly requested. No Node installation needed on the Pi.
+  check:
+    profiles: [check]
+    image: node:22-alpine
+    volumes:
+      - ./tests/check-telemetry.mjs:/check.mjs:ro
+    command: ["node", "/check.mjs", "live"]

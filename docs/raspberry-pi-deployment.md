@@ -5,40 +5,40 @@ with support for `up --wait --wait-timeout`. See the [quick start](../QUICKSTART
 for installation. On a trusted LAN, the dashboard listens on port 3000 and the
 backend on port 8000. These services have no authentication. Keep them off the public internet.
 
-## Test the emulator alongside an existing installation
+## Dashboard mode
 
-Use this stack on a trusted LAN to try the built dashboard without a USB
-adapter. It has its own Compose project, no host devices and no privileged
-containers. Only the dashboard is published, on port 3001 by default.
-The Nginx frontend proxies `/ws` to the backend inside the stack. No change
-to the USB installer or the services on 3000 and 8000 is required.
+Use one checkout in `~/Documents/obd2dashboard`. Save these settings in
+its untracked `.env` file for emulator testing. Preserve unrelated settings.
 
-From the revision under test run the following commands.
-
-```bash
-docker compose -f docker-compose.emulator.yml up -d --build --wait --wait-timeout 180
-docker compose -f docker-compose.emulator.yml run --rm -T check
+```dotenv
+OBD_MODE=emulator
+OBD_DEVICE=/dev/ttyUSB0
 ```
 
-The check loads the dashboard, requires fresh `simulated` RPM and speed
-readings and switches one WebSocket session from mph to km/h. It uses
-Node in a temporary container. In a browser open `http://<pi-ip>:3001`
-and confirm **Simulated**. To choose a different host port, export
-`EMULATOR_HTTP_PORT` before starting. Set it to `127.0.0.1:3001` for
-local-only access.
+Run `bash deploy-pi.sh --local` after changing the file. Both modes serve
+the built dashboard at `http://<pi-ip>:3000`. The installer uses Compose to
+read the configuration. Exported environment variables override the file.
 
-With the browser open, stop just the simulator. Confirm the readings clear,
-then restart the simulator and verify the readings return without a reload.
+| OBD_MODE | Compose file | Expected result |
+| --- | --- | --- |
+| `emulator` | `docker-compose.emulator.yml` | Simulated data through a virtual serial link, no USB devices. Port 8000 is loopback only. |
+| `vehicle` (default) | `docker-compose.prod.yml` | Live adapter data. The emulator is stopped and never substitutes for a missing adapter. |
+
+For vehicle mode, connect the adapter, set `OBD_MODE=vehicle` and select
+the device below. The installer runs a temporary Node container that checks
+the dashboard, the WebSocket source, advancing samples and the unit switch.
+It reports failure after 45 seconds without readings. Check the ignition,
+device mapping and backend logs. Missing readings stay unavailable.
+Prebuilt image tags apply only to vehicle deployments.
+
+For emulator recovery testing use the following commands with the dashboard
+open. Confirm readings clear and return without a browser reload.
 
 ```bash
 docker compose -f docker-compose.emulator.yml stop obd_emulator
 docker compose -f docker-compose.emulator.yml start obd_emulator
+docker compose -f docker-compose.emulator.yml run --rm -T check
 ```
-
-To remove just this test stack, run
-`docker compose -f docker-compose.emulator.yml down`. Use the explicit
-file for all commands. The USB installation and hardware checks below
-remain separate.
 
 ## Choose the adapter
 
@@ -83,7 +83,7 @@ main. Add `--force-recreate` to replace unchanged containers.
 
 ## Verify and manage production
 
-Use the standalone production file for every command. Bare `docker compose up`
+The commands below use vehicle mode. Substitute `docker-compose.emulator.yml` for emulator mode. Bare `docker compose up`
 loads the development emulator. Stop one stack before starting the other.
 
 ```bash
