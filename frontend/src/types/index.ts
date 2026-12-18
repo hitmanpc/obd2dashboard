@@ -13,6 +13,7 @@ export interface ObdData {
   DriveMode?: string;
   Odometer?: string;
   FuelLevel?: string;
+  ModuleVoltage?: string;
   RangeToEmpty?: string;
   GearSelector?: string;
   SpeedUnit?: string;

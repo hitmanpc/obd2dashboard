@@ -8,12 +8,11 @@ namespace ObdDashboard.Communication
 {
     public static class PidResponse
     {
-        // All configured PIDs are covered by the first Mode 01 support bitmap.
         // Different ECUs may advertise different PIDs on separate lines.
-        public static uint? SupportedPids(string response)
+        public static uint? SupportedPids(string response, int block = 0)
         {
             uint? mask = null;
-            foreach (var bytes in Payloads(response, "4100", 4))
+            foreach (var bytes in Payloads(response, $"41{block:X2}", 4))
                 mask = (mask ?? 0) | BinaryPrimitives.ReadUInt32BigEndian(bytes);
             return mask;
         }

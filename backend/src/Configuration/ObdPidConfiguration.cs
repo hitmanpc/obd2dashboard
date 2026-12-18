@@ -39,7 +39,7 @@ namespace ObdDashboard.Configuration
                     Description = "Throttle Position",
                     Unit = "%",
                     DataLength = 1,
-                    Parser = ParseThrottle
+                    Parser = ParsePercent
                 }
             },
             {
@@ -54,6 +54,28 @@ namespace ObdDashboard.Configuration
                 }
             },
             {
+                "FuelLevel", new ObdPid
+                {
+                    Command = "012F",
+                    Name = "FuelLevel",
+                    Description = "Fuel tank level input",
+                    Unit = "%",
+                    DataLength = 1,
+                    Parser = ParsePercent
+                }
+            },
+            {
+                "ModuleVoltage", new ObdPid
+                {
+                    Command = "0142",
+                    Name = "ModuleVoltage",
+                    Description = "Control module voltage",
+                    Unit = "V",
+                    DataLength = 2,
+                    Parser = ParseModuleVoltage
+                }
+            },
+            {
                 "EngineLoad", new ObdPid
                 {
                     Command = "0104",
@@ -62,7 +84,7 @@ namespace ObdDashboard.Configuration
                     Unit = "%",
                     DataLength = 1,
                     IsEnabled = false, // Disabled by default
-                    Parser = ParseEngineLoad
+                    Parser = ParsePercent
                 }
             },
             {
@@ -108,10 +130,10 @@ namespace ObdDashboard.Configuration
             return data[0].ToString();
         }
 
-        private static string ParseThrottle(byte[] data, string speedUnit)
+        private static string ParsePercent(byte[] data, string speedUnit)
         {
-            double throttle = (data[0] * 100.0) / 255.0;
-            return throttle.ToString("F1", CultureInfo.InvariantCulture);
+            double percent = (data[0] * 100.0) / 255.0;
+            return percent.ToString("F1", CultureInfo.InvariantCulture);
         }
 
         private static string ParseCoolantTemp(byte[] data, string speedUnit)
@@ -120,10 +142,10 @@ namespace ObdDashboard.Configuration
             return temp.ToString(CultureInfo.InvariantCulture);
         }
 
-        private static string ParseEngineLoad(byte[] data, string speedUnit)
+        private static string ParseModuleVoltage(byte[] data, string speedUnit)
         {
-            double load = (data[0] * 100.0) / 255.0;
-            return load.ToString("F1", CultureInfo.InvariantCulture);
+            double volts = (data[0] * 256 + data[1]) / 1000.0;
+            return volts.ToString("F3", CultureInfo.InvariantCulture);
         }
 
         private static string ParseIntakeTemp(byte[] data, string speedUnit)

@@ -22,7 +22,7 @@ Legacy frames without timestamps use arrival time.
 ## Sources and units
 
 The [PID configuration](../backend/src/Configuration/ObdPidConfiguration.cs)
-enables four Mode 01 requests by default. A and B are the first and second
+enables six Mode 01 requests by default. A and B are the first and second
 payload bytes.
 
 | Field | Request | Value |
@@ -30,7 +30,9 @@ payload bytes.
 | `RPM` | `010C` | (256 × A + B) / 4, rounded to whole rpm |
 | `Speed` | `010D` | A in km/h, or A / 1.609344 rounded to one decimal in mph |
 | `Throttle` | `0111` | A × 100 / 255 percent, available in the stream |
-| `CoolantTemp` | `0105` | A − 40 in °C. The dashboard converts to °F for its 100–260 °F bar. |
+| `CoolantTemp` | `0105` | A − 40 in °C. The dashboard converts to °F for its numeric readout and 100–260 °F bar. |
+| `FuelLevel` | `012F` | A × 100 / 255 percent. The display rounds to a whole percent. |
+| `ModuleVoltage` | `0142` | (256 × A + B) / 1000 V at the control module, displayed to two decimals. |
 
 Each socket starts in mph. Send `toggle_speed_unit` to switch that socket.
 The response pairs `Speed` with its `SpeedUnit`. Temperature units stay fixed.
@@ -43,27 +45,54 @@ accepts these fields for replay and otherwise leaves the readings unavailable.
 | `Gear`, `GearSelector`, `DriveMode` | Gear, selector position (P/R/N/D/S) and drive mode are independent. Only `S+` enables the sport badge. |
 | `TransTemp`, `EngineTemp` | °F for each instrument, separate from coolant |
 | `OilPressure` | PSI. Oil temperature cannot supply pressure. |
-| `FuelLevel` | 0–100 percent |
 | `Odometer`, `RangeToEmpty` | Miles for mph frames, kilometers for km/h frames. The sender supplies converted distances. |
 
 ## Discovery and recovery
 
 On initialization the backend sends `0100` to discover support for PIDs
-01–20 hex. It combines the masks returned by different ECUs. If the mask is
-missing or invalid, it tries the enabled commands individually. Each reply
+01–20 hex. It combines the masks returned by different ECUs. The low bit
+of each mask indicates whether to request the next block (0120 and 0140).
+If the first mask is missing or invalid, the backend tries enabled base
+commands individually. Fuel and voltage require explicit support. Each reply
 must match the requested mode, PID and payload length on a single line.
 
 RPM and speed are polled every cycle when supported. With fast readings
-enabled, the backend rotates one optional request at most every 500 ms.
+enabled, the backend rotates one optional request at a time. With up to
+two optional readings the cooldown is 500 ms, dropping to 333 ms for three
+and 250 ms for four.
 It discards a failed optional reading immediately and expires cached values
 after three seconds. Two consecutive missing prompts or a serial I/O failure
 trigger a port reopen and another discovery pass. Clients can remain connected.
+
+## Vehicle validation still required
+
+Record the vehicle, adapter, protocol, support masks, raw replies and
+independent readings on the linked issues. Emulator results establish the
+software behavior only.
+
+| Issue | Compare on the target vehicle | If unavailable |
+| --- | --- | --- |
+| [#13](https://github.com/hitmanpc/obd2dashboard/issues/13) | Check 012F against the fuel gauge at known levels. | Leave the gauge blank with a dash. A separate calibrated tank sender would need its own input. No low-fuel alerts are generated. |
+| [#14](https://github.com/hitmanpc/obd2dashboard/issues/14) | Compare ECU volts with a reference battery measurement under matching conditions. | Leave ECU volts unavailable. Adapter supply voltage and a separately wired battery monitor are distinct candidate inputs. The dashboard makes no state-of-charge estimate. |
+| [#15](https://github.com/hitmanpc/obd2dashboard/issues/15) | Compare 0105 with a diagnostic tool in matching units during warm-up. | Clear the temperature and bar. |
+| [#16](https://github.com/hitmanpc/obd2dashboard/issues/16) | Verify the 6R80 selector signal and each supported position independently of the engaged gear. | Keep all PRNDS letters unselected. There is no verified selector PID for this build yet. |
 
 ## Repeatable checks
 
 From the repository root run `dotnet test obd2dashboard.sln -c Release` for
 the parser and polling tests. Run `npm test -- --watchAll=false` in `frontend`
 for dashboard tests.
+
+On Linux, after the Release build, run the scripted serial test with a
+temporary Python environment. It exercises discovery, cold and hot coolant,
+fuel levels, missing voltage and fuel, and reconnection on one WebSocket.
+
+```bash
+venv=$(mktemp -d)
+python3 -m venv "$venv"
+"$venv/bin/pip" install websockets==15.0.1
+"$venv/bin/python" tests/telemetry.py
+```
 
 With the development Compose stack running, open two dashboard tabs and
 switch just one to km/h. Confirm both report **Simulated**. Run
