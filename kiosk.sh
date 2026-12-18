@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# Managed by obd2dashboard kiosk.sh
+set -euo pipefail
+
+entry="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/obd2dashboard.desktop"
+launcher="$HOME/.local/lib/obd2dashboard/kiosk.sh"
+state="${XDG_STATE_HOME:-$HOME/.local/state}/obd2dashboard"
+url='http://127.0.0.1:3000/?kiosk=1'
+
+fail() { echo "$*" >&2; exit 1; }
+managed() { [[ -f "$1" && ! -L "$1" ]] && grep -Fxq '# Managed by obd2dashboard kiosk.sh' "$1"; }
+
+check_desktop() {
+    if ! command -v lxsession >/dev/null &&
+       ! { command -v labwc >/dev/null && command -v lxsession-xdg-autostart >/dev/null; }; then
+        fail "No supported Raspberry Pi desktop found. Install labwc with LXSession XDG autostart or LXSession on X11."
+    fi
+    browser=$(command -v chromium || command -v chromium-browser) || fail "Chromium is missing."
+    command -v curl >/dev/null && command -v flock >/dev/null || fail "Install curl and util-linux."
+}
+
+stop_browser() {
+    if [[ -n ${child:-} ]]; then
+        kill -TERM "$child" 2>/dev/null || true
+        wait "$child" || true
+        child=
+    fi
+}
+
+case ${1:-status} in
+    install|uninstall)
+        for file in "$entry" "$launcher"; do
+            if [[ -e "$file" || -L "$file" ]] && ! managed "$file"; then
+                fail "Refusing to replace an unrelated file at $file"
+            fi
+        done
+        if [[ $1 == uninstall ]]; then
+            rm -f -- "$entry" "$launcher"
+            echo "Kiosk autostart disabled. The dedicated browser profile was retained."
+            exit 0
+        fi
+        check_desktop
+        # An XDG entry must not depend on a transient Actions checkout.
+        [[ $HOME =~ ^/[a-zA-Z0-9._/\ -]+$ ]] || fail "Unsupported home path for desktop autostart."
+        mkdir -p "$(dirname "$entry")" "$(dirname "$launcher")"
+        install -m 755 "$0" "$launcher"
+        cat > "$entry" <<DESKTOP
+[Desktop Entry]
+# Managed by obd2dashboard kiosk.sh
+Type=Application
+Name=OBD2 Dashboard
+Exec=/bin/bash "$launcher" run
+Terminal=false
+DESKTOP
+        echo "Kiosk installed for the next desktop login. Check that desktop auto-login is enabled."
+        ;;
+    status)
+        if ! managed "$entry" || ! managed "$launcher"; then
+            echo "Kiosk not installed for $HOME"
+            exit 1
+        fi
+        check_desktop
+        if [[ -f "$state/lock" ]] && ! flock -n "$state/lock" true; then
+            echo "Kiosk supervisor active. Browser log: $state/browser.log"
+        else
+            echo "Kiosk installed, waiting for desktop login."
+        fi
+        ;;
+    run)
+        check_desktop
+        if [[ -n ${WAYLAND_DISPLAY:-} ]]; then
+            platform=wayland
+        elif [[ -n ${DISPLAY:-} ]]; then
+            platform=x11
+        else
+            fail "Kiosk launch requires a logged-in graphical desktop."
+        fi
+        mkdir -p "$state"
+        exec 9>"$state/lock"
+        flock -n 9 || exit 0
+        trap 'exit 0' INT TERM HUP
+        trap stop_browser EXIT
+        while managed "$entry"; do
+            if ! curl -fsS --max-time 3 "$url" | grep -F 'id="root"' >/dev/null; then
+                sleep 2
+                continue
+            fi
+            "$browser" --ozone-platform="$platform" --user-data-dir="$state/profile" \
+                --kiosk --no-first-run --no-default-browser-check --noerrdialogs \
+                --disable-session-crashed-bubble "$url" 9>&- >"$state/browser.log" 2>&1 &
+            child=$!
+            while kill -0 "$child" 2>/dev/null; do
+                sleep 3
+                managed "$entry" || exit 0
+            done
+            wait "$child" || true
+            child=
+            sleep 2
+        done
+        ;;
+    *) fail "Usage: bash kiosk.sh install|uninstall|status|run" ;;
+esac

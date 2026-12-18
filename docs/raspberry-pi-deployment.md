@@ -209,3 +209,7 @@ to the Pi, GitHub secret `PI_SSH_PRIVATE_KEY` and a verified SSH known_hosts
 entry in `PI_KNOWN_HOSTS` matching the supplied hostname or IP. Verify the
 host fingerprint on the Pi before saving the entry. A hosted runner cannot
 normally reach a private LAN address or resolve a local mDNS name.
+
+## Display startup
+
+See [kiosk setup and recovery](kiosk.md) for fullscreen launch on desktop login.

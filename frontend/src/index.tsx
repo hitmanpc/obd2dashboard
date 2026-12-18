@@ -1,8 +1,11 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';
+import { setupKiosk } from './kiosk';
 import App from './App';
 import reportWebVitals from './reportWebVitals';
+
+setupKiosk();
 
 const root = ReactDOM.createRoot(
   document.getElementById('root') as HTMLElement
