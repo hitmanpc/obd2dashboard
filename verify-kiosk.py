@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -43,6 +44,17 @@ def display_options(session, runtime):
     return ["--setenv=WAYLAND_DISPLAY=", "--setenv=DISPLAY=" + display]
 
 
+def arguments(raw):
+    args = raw.decode(errors="replace").rstrip("\0").split("\0")
+    # Chromium can replace argv with one space-separated process title.
+    if len(args) == 1:
+        try:
+            return shlex.split(args[0])
+        except ValueError:
+            return []
+    return args
+
+
 def browser(pid, platform):
     # Match Chromium's network helper back to this kiosk, ignoring other tabs
     # in normal browser profiles and unrelated clients of the same server.
@@ -51,7 +63,7 @@ def browser(pid, platform):
         try:
             if proc.stat().st_uid != os.getuid() or "chrom" not in (proc / "comm").read_text():
                 break
-            args = (proc / "cmdline").read_bytes().decode(errors="replace").split("\0")
+            args = arguments((proc / "cmdline").read_bytes())
             if all(arg in args for arg in ("--kiosk", URL, "--ozone-platform=" + platform,
                                            "--user-data-dir=" + str(STATE / "profile"))):
                 return pid

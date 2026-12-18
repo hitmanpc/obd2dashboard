@@ -12,6 +12,11 @@ spec.loader.exec_module(kiosk)
 
 
 class KioskTest(unittest.TestCase):
+    def test_chromium_process_title(self):
+        args = ["chromium", "--kiosk", kiosk.URL]
+        for sep in (" ", "\0"):
+            self.assertEqual(kiosk.arguments((sep.join(args) + "\0").encode()), args)
+
     def test_select_desktop(self):
         local = f"User={os.getuid()}\nActive=yes\nRemote=no\nType=wayland"
         values = ["1 2 3 4 5", local.replace("wayland", "tty"), local.replace("no", "yes"),
