@@ -98,6 +98,44 @@ Verify both endpoints and telemetry again. Run `git switch main` before the
 next normal update. For prebuilt images, use the last tested tag with its
 matching Compose configuration.
 
+## ARM64 verification record for #31
+
+On a fresh Pi with the USB adapter attached, run the installer from outside
+the checkout. Repeat it from the clean main checkout. Reboot and check
+recovery **before** running any deployment commands. Finally, use the rollback
+steps above with a known working revision or tag different from the one under
+test. If none is available, record rollback as untested.
+
+At each stage, save the following output alongside the two HTTP probe results
+from [Verify and manage production](#verify-and-manage-production). The image
+IDs identify the running builds even when both deployments use `latest`.
+
+```bash
+cd ~/Documents/obd2dashboard
+date -u
+grep '^PRETTY_NAME=' /etc/os-release
+uname -m
+dpkg --print-architecture
+git rev-parse HEAD
+docker inspect --format '{{json .HostConfig.Devices}}' obd_backend
+for service in obd_backend react_frontend; do
+    docker inspect --format '{{.Name}} {{.State.Health.Status}} {{.Config.Image}} {{.Image}}' "$service"
+    docker image inspect --format '{{.Os}}/{{.Architecture}}' "$(docker inspect --format '{{.Image}}' "$service")"
+done
+```
+
+Confirm ARM64 on the host and both images. From a second LAN device, use the
+browser's Network panel to check that `/ws` upgrades with HTTP 101 and receives
+successive frames with advancing timestamps and actual adapter readings.
+Record pass, fail or untested for each check and note any manual intervention.
+
+| Stage | Revision and image IDs | Both healthy and HTTP probes pass | LAN page and USB telemetry | Notes |
+| --- | --- | --- | --- | --- |
+| Fresh install | | | | |
+| Repeat deployment | | | | |
+| Automatic recovery after reboot | | | | |
+| Rollback | | | | |
+
 ## GitHub Actions
 
 The self-hosted workflow runs the installer on the Pi when main changes.
