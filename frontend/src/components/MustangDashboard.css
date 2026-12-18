@@ -148,3 +148,12 @@
     max-width: 90%;
   }
 }
+
+/* Keep the 44px controls clear of the speed scale on short displays. */
+@media (max-height: 360px) {
+  .mustang-dashboard > svg {
+    box-sizing: border-box;
+    padding-top: max(0px, 60px - 15vh);
+    padding-bottom: 10px;
+  }
+}
