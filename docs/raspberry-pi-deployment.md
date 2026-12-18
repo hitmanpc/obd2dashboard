@@ -202,11 +202,27 @@ revision, health checks and image IDs first. Run `inspect` and confirm all
 three stopped test containers are still present. Confirm the migration
 backup is intact on the Pi. During the agreed outage, run `restore-tests`,
 check LAN telemetry from the old stack and record recovery time. The restore
-archives the backup with a timestamp. Keep that archive. To return, check
+archives the backup beside the active directory with a timestamp and a unique
+suffix. Keep that archive. To return, check
 that all three test containers are running and run `migrate-emulator`
 again from the same main revision. Verify the permanent checkout, emulator
 mode, no USB mapping, simulated readings and the stopped test containers.
 If migration fails, inspect the restored stack before retrying.
+
+### Automated recovery checks
+
+Run `bash tests/migrate-pi.sh` from the repository root. This uses temporary
+Git repositories and a simulated Docker command to exercise build, pull,
+startup and telemetry failures. It also checks explicit rollback, preserved
+archives and migration back to the permanent emulator.
+
+The CI emulator job uses a disposable Compose project called
+`obd-recovery-ci`. After the initial deployment, `tests/emulator-recovery.py`
+stops only its simulated adapter, checks that all readings clear and starts
+the adapter again. The same dashboard WebSocket must receive fresh RPM and
+speed in km/h. The test refuses to run without the dedicated project name.
+Reserve this test for a disposable host with ports 3000 and 8000 free.
+Keep the physical rollback and reboot checks on the ARM64 verification record.
 
 ## GitHub Actions
 

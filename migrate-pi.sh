@@ -23,7 +23,7 @@ inspect() {
 }
 
 restore() {
-    local branch
+    local branch archive
     branch=$(cat "$backup/branch")
     if [[ ! -f "$backup/active" || -z "$branch" ]]; then
         echo 'No test installation to restore.' >&2
@@ -41,8 +41,11 @@ restore() {
     if [[ -f "$backup/cutover" ]]; then
         docker start "${previous[@]}"
     fi
+    # Rapid retries can restore twice within the same second. Never nest a
+    # new backup inside an existing archive or overwrite earlier evidence.
+    archive=$(mktemp -d "$backup-$(date +%s)-XXXXXX")
     mv "$backup/active" "$backup/restored"
-    mv "$backup" "$backup-$(date +%s)"
+    mv -T "$backup" "$archive"
 }
 
 case ${1:-} in
