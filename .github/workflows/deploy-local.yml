@@ -5,11 +5,21 @@ on:
   push:
     branches: [main]
 
+# Every deployment updates to current main. Keep one pending update and
+# allow the running installer to finish before another deployment starts.
+concurrency:
+  group: raspberry-pi-main
+  cancel-in-progress: false
+
 jobs:
   deploy-local:
     name: Deploy Locally on Pi
-    runs-on: self-hosted
+    runs-on: [self-hosted, Linux, ARM64]
     steps:
       - uses: actions/checkout@v4
       - name: Update and verify production deployment
         run: bash ./deploy-pi.sh
+      - name: Record ARM64 deployment evidence
+        run: |
+          cd "$HOME/Documents/obd2dashboard"
+          bash "$GITHUB_WORKSPACE/verify-pi.sh"

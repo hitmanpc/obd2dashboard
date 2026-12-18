@@ -63,6 +63,7 @@ jobs:
         run: |
           bash -n deploy-pi.sh
           bash tests/deploy-pi.sh
+          bash tests/verify-pi.sh
           docker compose config --format json | jq -e '
             .services.obd_emulator and
             .services.obd_backend.build.target == "development" and
@@ -75,6 +76,7 @@ jobs:
         run: bash deploy-pi.sh --local
       - name: Check readiness, dashboard and WebSocket proxy
         run: |
+          bash verify-pi.sh --ci
           curl -fsS http://127.0.0.1:8000/health | jq -e '.status == "ok"'
           curl -fsS http://127.0.0.1:3000/ | grep -q 'id="root"'
           # A plain HTTP request must reach the WebSocket handler and be rejected.

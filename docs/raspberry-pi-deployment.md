@@ -106,23 +106,28 @@ recovery **before** running any deployment commands. Finally, use the rollback
 steps above with a known working revision or tag different from the one under
 test. If none is available, record rollback as untested.
 
-At each stage, save the following output alongside the two HTTP probe results
-from [Verify and manage production](#verify-and-manage-production). The image
-IDs identify the running builds even when both deployments use `latest`.
+Before switching revisions, copy the verifier outside the checkout so it is
+available even when rolling back to an older release.
 
 ```bash
 cd ~/Documents/obd2dashboard
-date -u
-grep '^PRETTY_NAME=' /etc/os-release
-uname -m
-dpkg --print-architecture
-git rev-parse HEAD
-docker inspect --format '{{json .HostConfig.Devices}}' obd_backend
-for service in obd_backend react_frontend; do
-    docker inspect --format '{{.Name}} {{.State.Health.Status}} {{.Config.Image}} {{.Image}}' "$service"
-    docker image inspect --format '{{.Os}}/{{.Architecture}}' "$(docker inspect --format '{{.Image}}' "$service")"
-done
+cp verify-pi.sh "$HOME/verify-pi.sh"
 ```
+
+At each stage run the following from the checkout under test. Change
+`fresh` to `repeat`, `reboot` or `rollback` to save separate records.
+
+```bash
+cd ~/Documents/obd2dashboard
+set -o pipefail
+bash "$HOME/verify-pi.sh" 2>&1 | tee "$HOME/dashboard-fresh.log"
+```
+
+This read-only check reports the OS, checkout revision, device mapping,
+running image IDs, container start times and both HTTP probes. It exits
+nonzero for a failed probe, unhealthy container or architecture mismatch.
+The checkout revision alone cannot identify a prebuilt image. Compare the
+image IDs across stages. The `--ci` option expects an amd64 CI host and images.
 
 Confirm ARM64 on the host and both images. From a second LAN device, use the
 browser's Network panel to check that `/ws` upgrades with HTTP 101 and receives
@@ -138,7 +143,11 @@ Record pass, fail or untested for each check and note any manual intervention.
 
 ## GitHub Actions
 
-The self-hosted workflow runs the installer on the Pi when main changes.
+The self-hosted workflow targets a Linux ARM64 runner and records the
+verification output after the installer updates main. A running deployment
+finishes before the next starts. New pushes replace any older pending update
+in the same concurrency group. If runs stay queued, check the runner status
+under Settings → Actions → Runners.
 The manual SSH workflow also deploys main. Its runner needs a network route
 to the Pi, GitHub secret `PI_SSH_PRIVATE_KEY` and a verified SSH known_hosts
 entry in `PI_KNOWN_HOSTS` matching the supplied hostname or IP. Verify the
