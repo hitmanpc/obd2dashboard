@@ -104,3 +104,33 @@ Run `docker compose start obd_emulator` and verify newer timestamps, matching
 RPM and independent speed units return without reloading either tab.
 
 Try the [dashboard scenario replay](emulator-scenarios.md) for simulated selector changes, warning boundaries, missing signals and interruption recovery.
+
+### Monitor a running emulator
+
+Confirm the deployment is in emulator mode before connecting. Use the Python
+environment above with Python 3.10+ on a LAN client. Replace the hostname
+with the dashboard host. This example observes the Nginx proxy for 30 minutes.
+
+```bash
+"$venv/bin/python" tests/soak.py ws://donpi.local:3000/ws --seconds 1800 > soak.json
+```
+
+The probe opens a default mph socket, sends WebSocket pings and leaves other
+clients' units alone. It rejects non-simulated snapshots. It reports median,
+95th percentile and maximum times in milliseconds for both ping round trips
+and intervals between fresh speed/RPM pairs. Both measurements use the
+client's monotonic clock. Neither measures sensor-to-screen latency.
+
+A successful run requires at least two valid pairs, a pong, no missed pongs,
+no missing or repeated samples and no connection errors or gaps of three
+seconds or longer. Startup and trailing silence count toward the gap check.
+A dropped connection triggers a retry after one second and still fails the
+run. Exit code 1 indicates a failed check. Malformed data stops the probe
+immediately. CI exercises the observer on loopback with synthetic frames.
+
+For resource comparisons, run the read-only `verify-kiosk` operation before,
+during and after the probe. Record the checkout, image IDs, container start
+times, connected clients and CPU and memory samples. If Docker reports
+`0B / 0B`, use the [summed process RSS estimate](kiosk.md#read-only-checks-after-startup).
+Compare the same workload over multiple runs before attributing a change to
+a memory leak.
