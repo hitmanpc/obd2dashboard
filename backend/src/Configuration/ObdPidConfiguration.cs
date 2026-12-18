@@ -16,7 +16,7 @@ namespace ObdDashboard.Configuration
                     Name = "RPM",
                     Description = "Engine RPM",
                     Unit = "rpm",
-                    DefaultValue = "0",
+                    DataLength = 2,
                     Parser = ParseRpm
                 }
             },
@@ -27,7 +27,7 @@ namespace ObdDashboard.Configuration
                     Name = "Speed",
                     Description = "Vehicle Speed",
                     Unit = "km/h", // Will be modified based on unit preference
-                    DefaultValue = "0",
+                    DataLength = 1,
                     Parser = ParseSpeed
                 }
             },
@@ -38,7 +38,7 @@ namespace ObdDashboard.Configuration
                     Name = "Throttle",
                     Description = "Throttle Position",
                     Unit = "%",
-                    DefaultValue = "0",
+                    DataLength = 1,
                     Parser = ParseThrottle
                 }
             },
@@ -49,7 +49,7 @@ namespace ObdDashboard.Configuration
                     Name = "CoolantTemp",
                     Description = "Engine Coolant Temperature",
                     Unit = "°C",
-                    DefaultValue = "0",
+                    DataLength = 1,
                     Parser = ParseCoolantTemp
                 }
             },
@@ -60,7 +60,7 @@ namespace ObdDashboard.Configuration
                     Name = "EngineLoad",
                     Description = "Calculated Engine Load",
                     Unit = "%",
-                    DefaultValue = "0",
+                    DataLength = 1,
                     IsEnabled = false, // Disabled by default
                     Parser = ParseEngineLoad
                 }
@@ -72,7 +72,7 @@ namespace ObdDashboard.Configuration
                     Name = "IntakeTemp",
                     Description = "Intake Air Temperature",
                     Unit = "°C",
-                    DefaultValue = "0",
+                    DataLength = 1,
                     IsEnabled = false, // Disabled by default
                     Parser = ParseIntakeTemp
                 }
@@ -84,7 +84,7 @@ namespace ObdDashboard.Configuration
                     Name = "MAF",
                     Description = "Mass Air Flow Rate",
                     Unit = "g/s",
-                    DefaultValue = "0",
+                    DataLength = 2,
                     IsEnabled = false, // Disabled by default
                     Parser = ParseMaf
                 }
@@ -94,14 +94,12 @@ namespace ObdDashboard.Configuration
         // Parser functions
         private static string ParseRpm(byte[] data, string speedUnit)
         {
-            if (data.Length < 2) return "0";
             int rpm = (int)Math.Round(((data[0] * 256) + data[1]) / 4.0);
             return rpm.ToString();
         }
 
         private static string ParseSpeed(byte[] data, string speedUnit)
         {
-            if (data.Length < 1) return "0";
             if (speedUnit == "mph")
             {
                 double mph = Math.Round(data[0] / 1.609344, 1);
@@ -112,37 +110,32 @@ namespace ObdDashboard.Configuration
 
         private static string ParseThrottle(byte[] data, string speedUnit)
         {
-            if (data.Length < 1) return "0";
             double throttle = (data[0] * 100.0) / 255.0;
-            return $"{throttle:F1}";
+            return throttle.ToString("F1", CultureInfo.InvariantCulture);
         }
 
         private static string ParseCoolantTemp(byte[] data, string speedUnit)
         {
-            if (data.Length < 1) return "0";
             int temp = data[0] - 40;
-            return temp.ToString();
+            return temp.ToString(CultureInfo.InvariantCulture);
         }
 
         private static string ParseEngineLoad(byte[] data, string speedUnit)
         {
-            if (data.Length < 1) return "0";
             double load = (data[0] * 100.0) / 255.0;
-            return $"{load:F1}";
+            return load.ToString("F1", CultureInfo.InvariantCulture);
         }
 
         private static string ParseIntakeTemp(byte[] data, string speedUnit)
         {
-            if (data.Length < 1) return "0";
             int temp = data[0] - 40;
-            return temp.ToString();
+            return temp.ToString(CultureInfo.InvariantCulture);
         }
 
         private static string ParseMaf(byte[] data, string speedUnit)
         {
-            if (data.Length < 2) return "0";
             double maf = ((data[0] * 256) + data[1]) / 100.0;
-            return $"{maf:F2}";
+            return maf.ToString("F2", CultureInfo.InvariantCulture);
         }
 
         public static IEnumerable<ObdPid> GetEnabledPids()

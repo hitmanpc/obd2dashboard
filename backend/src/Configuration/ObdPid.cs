@@ -12,7 +12,7 @@ namespace ObdDashboard.Configuration
         public string Description { get; set; }
         public string Unit { get; set; }
         public Func<byte[], string, string> Parser { get; set; }
-        public string DefaultValue { get; set; }
+        public int DataLength { get; init; }
         public bool IsEnabled { get; set; } = true;
     }
 }

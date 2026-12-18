@@ -1,4 +1,6 @@
+#nullable enable
 using System;
+using System.Diagnostics;
 using System.IO.Ports;
 using System.Threading;
 using ObdDashboard.Commands;
@@ -6,14 +8,13 @@ using ObdDashboard.Commands;
 namespace ObdDashboard.Communication
 {
     /// <summary>
-    /// Manages AT commands for ELM327 OBD-II adapter communication.
+    /// Manages AT commands and PID requests for ELM327 OBD-II adapter communication.
     /// Provides thread-safe command execution with proper timing and error handling.
     /// </summary>
     /// <remarks>
     /// This class handles all AT command communication with ELM327 adapters including:
     /// - Initialization sequences
     /// - Connection testing
-    /// - Command execution with retry logic
     /// - Response parsing and validation
     /// 
     /// Note: All commands are executed with a minimum 100ms interval to prevent
@@ -22,7 +23,7 @@ namespace ObdDashboard.Communication
     public class AtCommandManager
     {
         private static readonly object _serialLock = new object();
-        private static DateTime _lastCommandTime = DateTime.MinValue;
+        private static long _lastCommandTime;
         private const int MinCommandInterval = 100; // milliseconds
         private const int DefaultTimeout = 1000; // milliseconds
 
@@ -39,46 +40,11 @@ namespace ObdDashboard.Communication
 
             try
             {
-                lock (_serialLock)
-                {
-                    // Ensure minimum time between commands
-                    EnsureCommandInterval();
-
-                    if (serial == null || !serial.IsOpen)
-                    {
-                        result.ErrorMessage = "Serial port is not open";
-                        return result;
-                    }
-
-                    // Clear any existing data
-                    serial.DiscardInBuffer();
-
-                    // Send the command with line ending
-                    Console.WriteLine($"Sending AT command: {command}");
-                    serial.Write($"{command}\r");
-                    _lastCommandTime = DateTime.Now;
-
-                    // Read response with timeout
-                    var response = ReadResponse(serial, timeout);
-                    
-                    if (string.IsNullOrEmpty(response))
-                    {
-                        result.ErrorMessage = $"No response for command {command}";
-                        return result;
-                    }
-
-                    // Clean up response
-                    result.Response = CleanResponse(response);
-                    result.Success = !result.Response.Contains("?") && !string.IsNullOrEmpty(result.Response);
-                    
-                    if (!result.Success && result.Response.Contains("?"))
-                    {
-                        result.ErrorMessage = $"Command '{command}' returned error: {result.Response}";
-                    }
-
-                    Console.WriteLine($"AT command '{command}' response: {result.Response}");
-                    return result;
-                }
+                result.Response = CleanResponse(Exchange(serial, command, timeout));
+                result.Success = !result.Response.Contains("?") && !string.IsNullOrEmpty(result.Response);
+                if (!result.Success)
+                    result.ErrorMessage = $"Command '{command}' returned error: {result.Response}";
+                return result;
             }
             catch (Exception ex)
             {
@@ -170,40 +136,43 @@ namespace ObdDashboard.Communication
             return result.Success ? result.Response : null;
         }
 
-        private void EnsureCommandInterval()
+        // Keep line boundaries for PID replies. Multiple ECUs may answer one request.
+        // The first probe also starts protocol detection (SEARCHING...).
+        public string QueryPid(SerialPort serial, string command) =>
+            Exchange(serial, command, command == "0100" ? 3000 : 500);
+
+        private static string Exchange(SerialPort serial, string command, int timeout)
         {
-            var timeSinceLastCommand = DateTime.Now - _lastCommandTime;
-            if (timeSinceLastCommand.TotalMilliseconds < MinCommandInterval)
+            lock (_serialLock)
             {
-                Thread.Sleep(MinCommandInterval - (int)timeSinceLastCommand.TotalMilliseconds);
+                var remaining = MinCommandInterval - (Environment.TickCount64 - _lastCommandTime);
+                if (remaining > 0)
+                    Thread.Sleep((int)remaining);
+
+                serial.DiscardInBuffer();
+                serial.Write($"{command}\r");
+                _lastCommandTime = Environment.TickCount64;
+                return ReadResponse(serial, timeout);
             }
         }
 
-        private string ReadResponse(SerialPort serial, int timeout)
+        private static string ReadResponse(SerialPort serial, int timeout)
         {
             var response = new System.Text.StringBuilder();
-            var buffer = new byte[1024];
-            var startTime = DateTime.Now;
-            var timeoutSpan = TimeSpan.FromMilliseconds(timeout);
-
-            while (DateTime.Now - startTime < timeoutSpan)
+            var timer = Stopwatch.StartNew();
+            while (timer.ElapsedMilliseconds < timeout)
             {
                 if (serial.BytesToRead > 0)
                 {
-                    int bytesRead = serial.Read(buffer, 0, Math.Min(buffer.Length, serial.BytesToRead));
-                    string chunk = System.Text.Encoding.ASCII.GetString(buffer, 0, bytesRead);
+                    string chunk = serial.ReadExisting();
+                    int end = chunk.IndexOf('>');
+                    if (end >= 0)
+                        return response.Append(chunk, 0, end).ToString();
                     response.Append(chunk);
-
-                    // Check for prompt indicating end of response
-                    if (response.ToString().Contains(">"))
-                    {
-                        break;
-                    }
                 }
                 Thread.Sleep(10);
             }
-
-            return response.ToString();
+            throw new TimeoutException("No ELM327 prompt before timeout");
         }
 
         private string CleanResponse(string response)
