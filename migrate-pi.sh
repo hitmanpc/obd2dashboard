@@ -95,6 +95,6 @@ compose=(docker compose -f docker-compose.emulator.yml)
 "${compose[@]}" pull check
 touch "$backup/cutover"
 docker stop "${previous[@]}"
-bash deploy-pi.sh --local
+bash deploy-pi.sh --local --prebuilt-emulator
 trap - ERR
 echo 'Dashboard switched to emulator mode. Test containers retained for rollback.'

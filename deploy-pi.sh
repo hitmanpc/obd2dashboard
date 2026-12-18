@@ -46,8 +46,11 @@ if [[ ${1:-} == --force-recreate ]]; then
     options+=(--force-recreate)
 fi
 
-# Build this revision unless a tested registry tag was explicitly selected.
-if [[ -n ${IMAGE_TAG:-} ]]; then
+# Migration builds before taking the test dashboard offline. Reuse those
+# images even if a base image tag changed during the intervening pull.
+if [[ ${1:-} == --prebuilt-emulator ]]; then
+    [[ $mode == emulator ]] || { echo 'Expected emulator mode for migration.' >&2; exit 1; }
+elif [[ -n ${IMAGE_TAG:-} ]]; then
     "${compose[@]}" pull
 else
     "${compose[@]}" build
