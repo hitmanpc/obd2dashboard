@@ -32,6 +32,11 @@ class KioskTest(unittest.TestCase):
         with patch.object(kiosk, "output", side_effect=values):
             self.assertEqual([s["Display"] for s in kiosk.desktops()], [":0"])
 
+    def test_private_window_titles(self):
+        self.assertIsNone(kiosk.window_summary("WM_NAME = private document"))
+        self.assertEqual(kiosk.window_summary('WM_CLASS = "Gcr-prompter"'), ("keyring prompt", False))
+        self.assertEqual(kiosk.window_summary('WM_NAME = "OBD2 Dashboard"'), ("dashboard", False))
+
     def test_x11_window(self):
         props = '_NET_WM_PID(CARDINAL) = 128\n_NET_WM_NAME = "OBD2 Dashboard"\n_NET_WM_STATE_FULLSCREEN'
         with patch.object(kiosk.shutil, "which", return_value="xprop"):

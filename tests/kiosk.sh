@@ -11,9 +11,9 @@ cleanup() {
 }
 trap cleanup EXIT
 export HOME="$sandbox/Pi user"
-unset DISPLAY WAYLAND_DISPLAY XDG_STATE_HOME XDG_CONFIG_HOME
+unset DISPLAY WAYLAND_DISPLAY XDG_RUNTIME_DIR XDG_STATE_HOME XDG_CONFIG_HOME
 # Keep real browsers, desktop commands and the network out of these tests.
-for tool in bash mkdir grep install dirname flock rm; do
+for tool in bash mkdir grep install dirname flock rm mv mktemp rmdir; do
     ln -s "$(command -v "$tool")" "$sandbox/$tool"
 done
 mkdir -p "$HOME/.config/autostart"
@@ -41,6 +41,7 @@ cat >"$sandbox/sleep" <<'MOCK'
 MOCK
 chmod +x "$sandbox/curl" "$sandbox/chromium" "$sandbox/sleep"
 ln -s /bin/touch "$sandbox/touch"
+ln -s /bin/true "$sandbox/true"
 ln -s /bin/cat "$sandbox/cat"
 export PATH="$sandbox"
 if bash kiosk.sh install; then exit 1; fi
@@ -73,6 +74,10 @@ for platform in x11 wayland; do
     bash "$launcher" run # No duplicate instance.
     [[ $(grep -c -- "--ozone-platform=$platform" "$HOME/launches") -eq 2 ]]
     grep -Fq 'http://127.0.0.1:3000/?kiosk=1' "$HOME/launches"
+    grep -Fq -- '--incognito --password-store=basic' "$HOME/launches"
+    grep -Fq -- "/obd2dashboard-kiosk" "$HOME/launches"
+    bash kiosk.sh refresh
+    [[ -f $entry && -f $launcher ]]
     bash kiosk.sh uninstall
     wait "$supervisor"
     unset supervisor

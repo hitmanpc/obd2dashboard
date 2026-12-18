@@ -1,5 +1,6 @@
 """Verify the installed Pi kiosk from a non-graphical runner, as the desktop user."""
 import os
+from collections import Counter
 from pathlib import Path
 import re
 import shlex
@@ -10,6 +11,8 @@ import time
 
 HOME = Path.home()
 STATE = HOME / ".local/state/obd2dashboard"
+RUNTIME = Path("/run/user") / str(os.getuid())
+PROFILES = (STATE / "profile", RUNTIME / "obd2dashboard-kiosk", STATE / "obd2dashboard-kiosk")
 ENTRY = HOME / ".config/autostart/obd2dashboard.desktop"
 URL = "http://127.0.0.1:3000/?kiosk=1"
 
@@ -71,14 +74,12 @@ def browser(pid, platform):
         try:
             if proc.stat().st_uid != os.getuid():
                 break
-            # Chromium can name its helper NetworkService.
-            name = (proc / "comm").read_text().lower()
-            if "chrom" not in name and "network" not in name:
-                break
-            args = arguments((proc / "cmdline").read_bytes())
-            if all(arg in args for arg in ("--kiosk", URL, "--ozone-platform=" + platform,
-                                           "--user-data-dir=" + str(STATE / "profile"))):
-                return pid
+            # The Chromium network service can use a different process title.
+            if "chrom" in (proc / "comm").read_text().lower():
+                args = arguments((proc / "cmdline").read_bytes())
+                if (all(arg in args for arg in ("--kiosk", URL, "--ozone-platform=" + platform))
+                        and any("--user-data-dir=" + str(path) in args for path in PROFILES)):
+                    return pid
             status = (proc / "status").read_text()
             pid = int(re.search(r"^PPid:\s+(\d+)", status, re.M)[1])
         except (FileNotFoundError, ProcessLookupError, PermissionError):
@@ -86,9 +87,12 @@ def browser(pid, platform):
     return None
 
 
-def connections(platform):
+def connections(platform, report=False):
     rows = output("ss", "-tHnpiO", "state", "established",
                   "( dst 127.0.0.1 and dport = :3000 )")
+    if report:
+        print("Dashboard sockets:", len(rows.splitlines()), "with visible PID:",
+              rows.count("pid="), "with byte counters:", rows.count("bytes_received:"))
     for line in rows.splitlines():
         received = re.search(r"bytes_received:(\d+)", line)
         if received:
@@ -98,19 +102,41 @@ def connections(platform):
                     yield (owner, line.split()[2]), int(received[1])
 
 
+def window_summary(props):
+    # Classify known kiosk windows without publishing titles of unrelated apps.
+    if "OBD2 Dashboard" in props:
+        kind = "dashboard"
+    elif re.search("keyring|gcr-prompter|gnome-keyring", props, re.I):
+        kind = "keyring prompt"
+    elif re.search("chromium|google-chrome", props, re.I):
+        kind = "other Chromium window"
+    else:
+        return None
+    return kind, "_NET_WM_STATE_FULLSCREEN" in props
+
+
+def x11_windows(display):
+    command = ("xprop", "-display", display)
+    windows = output(*command, "-root", "_NET_CLIENT_LIST", "_NET_ACTIVE_WINDOW")
+    active = re.search(r"_NET_ACTIVE_WINDOW.*?(0x[0-9a-fA-F]+)", windows)
+    for window in set(re.findall(r"0x[0-9a-fA-F]+", windows)) - {"0x0"}:
+        try:
+            props = output(*command, "-id", window, "_NET_WM_PID", "_NET_WM_STATE",
+                           "_NET_WM_NAME", "WM_NAME", "WM_CLASS")
+        except subprocess.CalledProcessError:
+            continue
+        summary = window_summary(props)
+        if summary:
+            pid = re.search(r"_NET_WM_PID.*= (\d+)", props)
+            yield (*summary, bool(active and active[1] == window), int(pid[1]) if pid else None)
+
+
 def x11_window(display, owner):
     if not shutil.which("xprop"):
         print("xprop unavailable. Could not check the X11 window.")
         return False
-    command = ("xprop", "-display", display)
-    windows = output(*command, "-root", "_NET_CLIENT_LIST")
-    for window in re.findall(r"0x[0-9a-fA-F]+", windows):
-        try:
-            props = output(*command, "-id", window, "_NET_WM_PID", "_NET_WM_STATE", "_NET_WM_NAME")
-        except subprocess.CalledProcessError:
-            continue  # A window may close between queries.
-        if (re.search(rf"_NET_WM_PID.*= {owner}\b", props) and "OBD2 Dashboard" in props
-                and "_NET_WM_STATE_FULLSCREEN" in props):
+    for kind, fullscreen, _, pid in x11_windows(display):
+        if pid == owner and kind == "dashboard" and fullscreen:
             print(f"OBD2 Dashboard fullscreen window confirmed on {display}.")
             return True
     return False
@@ -150,6 +176,21 @@ def stop_test():
         print("No matching transient kiosk launcher.")
 
 
+def browser_status(platform):
+    for proc in Path("/proc").glob("[0-9]*"):
+        try:
+            if proc.stat().st_uid != os.getuid() or "chrom" not in (proc / "comm").read_text().lower():
+                continue
+            args = arguments((proc / "cmdline").read_bytes())
+            if (any("--user-data-dir=" + str(path) in args for path in PROFILES)
+                    and not any(arg.startswith("--type=") for arg in args)):
+                print(f"Dedicated Chromium PID {proc.name} kiosk={'--kiosk' in args} "
+                      f"url={URL in args} platform={'--ozone-platform=' + platform in args}")
+        except (FileNotFoundError, PermissionError, ProcessLookupError):
+            continue
+    print("Matching dashboard connections:", len(list(connections(platform, report=True))))
+
+
 def diagnostics():
     print("Local X11 sockets:", [p.name for p in Path("/tmp/.X11-unix").glob("X*") if p.is_socket()])
     print("X11 tools available:", [tool for tool in ("xprop", "xrandr", "xwininfo") if shutil.which(tool)])
@@ -158,7 +199,9 @@ def diagnostics():
     log = STATE / "browser.log"
     if log.is_file():
         text = log.read_text(errors="replace").lower()
-        for reason in ("missing x server", "authorization required", "cannot open display",
+        errors = Counter(re.findall(r"(?:error|fatal):([a-z0-9_/.-]+\.cc)", text))
+        print("Chromium error sources:", errors.most_common(6))
+        for reason in ("keyring", "singleton", "crashpad", "sandbox", "dbus", "missing x server", "authorization required", "cannot open display",
                        "profile appears to be in use", "platform failed to initialize"):
             if reason in text:
                 print("Kiosk browser reported", reason)
@@ -167,7 +210,7 @@ def diagnostics():
 def main(operation):
     sessions = list(desktops())
     subprocess.run(["bash", "kiosk.sh", "status"], check=True)
-    runtime = Path("/run/user") / str(os.getuid())
+    runtime = RUNTIME
     print("Local Wayland sockets:", sum(p.is_socket() for p in runtime.glob("wayland-*")))
     for name in ("labwc", "wayfire", "lxsession", "Xwayland"):
         if subprocess.run(["pgrep", "-u", str(os.getuid()), "-x", name],
@@ -179,7 +222,7 @@ def main(operation):
     if operation == "stop-test":
         stop_test()
         return
-    if operation == "status":
+    if operation == "status" and len(sessions) != 1:
         return
     if len(sessions) != 1:
         raise SystemExit(f"Expected one physical desktop on seat0, found {len(sessions)}.")
@@ -196,15 +239,15 @@ def main(operation):
                 raise SystemExit("Physical X11 display is not accessible to the desktop user.")
             print(result.stdout.strip())
         if shutil.which("xprop"):
-            root = output("xprop", "-display", display, "-root", "_NET_ACTIVE_WINDOW")
-            active = re.search(r"0x[1-9a-fA-F][0-9a-fA-F]*", root)
-            if active:
-                props = output("xprop", "-display", display, "-id", active[0],
-                               "_NET_WM_NAME", "_NET_WM_STATE", "_NET_WM_PID")
-                if "OBD2 Dashboard" in props:
-                    print("Active X11 window is OBD2 Dashboard. Fullscreen:",
-                          "_NET_WM_STATE_FULLSCREEN" in props)
-    if operation == "start":
+            for kind, fullscreen, focused, pid in x11_windows(display):
+                print(f"X11 {kind} active={focused} fullscreen={fullscreen} "
+                      f"kiosk={bool(pid and browser(pid, 'x11'))}")
+    browser_status(desktop["Type"])
+    if operation == "status":
+        return
+    if operation == "refresh":
+        subprocess.run(["bash", "kiosk.sh", "refresh"], check=True)
+    if operation in ("start", "refresh"):
         # Launch the actual XDG entry. A transient user service keeps the
         # desktop process independent of the runner's lifetime.
         lock = STATE / "lock"
@@ -218,6 +261,6 @@ def main(operation):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] not in (["start"], ["status"], ["stop-test"], ["verify"]):
-        raise SystemExit("Usage: python3 verify-kiosk.py start|status|stop-test|verify")
+    if sys.argv[1:] not in (["start"], ["refresh"], ["status"], ["stop-test"], ["verify"]):
+        raise SystemExit("Usage: python3 verify-kiosk.py start|refresh|status|stop-test|verify")
     main(sys.argv[1])
