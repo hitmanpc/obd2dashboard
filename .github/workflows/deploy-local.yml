@@ -57,7 +57,12 @@ jobs:
         if: always() && (inputs.operation == 'install-kiosk' || inputs.operation == 'kiosk-status')
         run: |
           systemctl get-default || true
-          loginctl show-user "$(id -u)" -p State || true
+          session=$(loginctl show-user "$(id -u)" -p Display --value || true)
+          if [[ -n "$session" ]]; then
+            loginctl show-session "$session" -p Type -p Service -p Active -p Remote || true
+          else
+            echo "No graphical login session reported for the runner user."
+          fi
           if command -v lightdm >/dev/null; then
             if lightdm --show-config 2>/dev/null | grep -Eq "^[[:space:]A-Z]*autologin-user=$(id -un)[[:space:]]*$"; then
               echo "LightDM lists the runner user for automatic login."

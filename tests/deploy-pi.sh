@@ -37,6 +37,8 @@ grep -q 'prod.yml run --rm -T check' "$LOG"
 grep -q 'emulator.yml stop obd_emulator' "$LOG"
 : > "$LOG"
 OBD_MODE=emulator bash deploy-pi.sh --local
+grep -q 'emulator.yml build' "$LOG"
+if OBD_MODE=vehicle bash deploy-pi.sh --local --prebuilt-emulator; then exit 1; fi
 grep -q 'emulator.yml up ' "$LOG"
 grep -q 'emulator.yml run --rm -T check' "$LOG"
 if grep -q 'prod.yml up ' "$LOG"; then exit 1; fi
