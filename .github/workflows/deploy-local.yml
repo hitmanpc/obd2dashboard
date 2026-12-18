@@ -14,6 +14,7 @@ on:
           - restore-tests
           - install-kiosk
           - kiosk-status
+          - stop-kiosk-test
           - start-kiosk
           - verify-kiosk
           - uninstall-kiosk
@@ -52,6 +53,7 @@ jobs:
             inspect|migrate-emulator|restore-tests) bash ./migrate-pi.sh "$OPERATION" ;;
             install-kiosk) bash ./kiosk.sh install && bash ./kiosk.sh status ;;
             kiosk-status) python3 -u verify-kiosk.py status ;;
+            stop-kiosk-test) python3 -u verify-kiosk.py stop-test ;;
             start-kiosk) python3 -u verify-kiosk.py start ;;
             verify-kiosk) python3 -u verify-kiosk.py verify ;;
             uninstall-kiosk) bash ./kiosk.sh uninstall ;;
