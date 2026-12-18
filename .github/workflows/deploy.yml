@@ -96,4 +96,4 @@ jobs:
         # Example deployment commands for Raspberry Pi:
         # ssh pi@raspberrypi.local "docker pull ${{ steps.meta-backend.outputs.tags }}"
         # ssh pi@raspberrypi.local "docker pull ${{ steps.meta-frontend.outputs.tags }}"
-        # ssh pi@raspberrypi.local "cd /home/pi/obd2dashboard && docker-compose pull && docker-compose up -d"
+        # ssh pi@raspberrypi.local "cd ~/Documents/obd2dashboard && bash ./deploy-pi.sh"

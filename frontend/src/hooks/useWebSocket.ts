@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { ObdData, SpeedUnit, WebSocketHookReturn } from '../types';
 
+export function getWebSocketUrl(location: Pick<Location, 'href' | 'protocol'>, development: boolean): string {
+  const url = new URL('/ws', location.href);
+  url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  // The React dev server uses its own /ws for hot reload. Production uses Nginx.
+  if (development) url.port = '8000';
+  return url.toString();
+}
+
 export const useWebSocket = (): WebSocketHookReturn => {
   const [data, setData] = useState<ObdData>({});
   const [isConnected, setIsConnected] = useState(false);
@@ -14,12 +22,11 @@ export const useWebSocket = (): WebSocketHookReturn => {
   };
 
   useEffect(() => {
-    const { protocol, host, hostname } = window.location;
-    const wsUrl = protocol === 'https:' ? `wss://${host}/ws` : `ws://${hostname}:8000/ws`;
-    let reconnectTimer: number;
+    const url = getWebSocketUrl(window.location, process.env.NODE_ENV === 'development');
+    let reconnectTimer: number | undefined;
 
     const connect = () => {
-      const socket = new WebSocket(wsUrl);
+      const socket = new WebSocket(url);
       ws.current = socket;
 
       socket.onopen = () => setIsConnected(true);
@@ -29,8 +36,8 @@ export const useWebSocket = (): WebSocketHookReturn => {
           if (newData.SpeedUnit === 'mph' || newData.SpeedUnit === 'km/h') {
             setData(newData);
           }
-        } catch {
-          console.error('Failed to parse message:', event.data);
+        } catch (error) {
+          console.error('Failed to parse message:', error);
         }
       };
 
@@ -45,6 +52,8 @@ export const useWebSocket = (): WebSocketHookReturn => {
       window.clearTimeout(reconnectTimer);
       if (ws.current) {
         ws.current.onclose = null;
+        ws.current.onmessage = null;
+        ws.current.onopen = null;
         ws.current.close();
         ws.current = null;
       }

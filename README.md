@@ -51,24 +51,24 @@ cd obd2dashboard
 
 2. **Start all services** (backend, frontend, and emulator)
 ```bash
-docker-compose up --build -d
+docker compose up --build -d
 ```
 
 3. **Access the dashboard**
 - Frontend: http://localhost:3000
-- Backend WebSocket: ws://localhost:8000
+- Backend WebSocket: ws://localhost:8000/ws
 
 ### Stop Services
 
 ```bash
-docker-compose down
+docker compose down
 ```
 
 ### Production Deployment
 
-For production deployment with nginx reverse proxy:
+Connect the USB adapter and use the standalone production stack with Nginx:
 ```bash
-docker-compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+bash ./deploy-pi.sh --local
 ```
 
 ### Raspberry Pi Deployment
@@ -76,7 +76,8 @@ docker-compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 See the [Quick Start Guide](QUICKSTART.md) for streamlined Raspberry Pi deployment, or [detailed Raspberry Pi deployment docs](docs/raspberry-pi-deployment.md) for step-by-step instructions.
 
 ```bash
-# One-command deployment on Raspberry Pi
+# Run outside the checkout on Raspberry Pi
+cd "$HOME"
 curl -fsSL https://raw.githubusercontent.com/hitmanpc/obd2dashboard/main/deploy-pi.sh -o deploy-pi.sh
 chmod +x deploy-pi.sh
 ./deploy-pi.sh
@@ -170,21 +171,17 @@ This script will:
    ```bash
    export OBD_PORT=/dev/ttyUSB0
    ```
-4. **Update docker-compose.yml** to map the correct device:
-   ```yaml
-   devices:
-     - "/dev/ttyUSB0:/dev/ttyUSB0"
-   ```
+4. **For production Docker**, set the host device with `export OBD_DEVICE=/dev/ttyUSB0` and run `bash ./deploy-pi.sh --local`.
 
 ## ✅ Verify Installation
 
 ### Check Backend
 Open your browser and navigate to:
 ```
-http://localhost:8000
+http://localhost:8000/health
 ```
 
-You should see WebSocket connection status.
+Expect `{"status":"ok"}` when the HTTP server is ready. Check WebSocket telemetry separately.
 
 ### Check Frontend
 Open your browser and navigate to:
@@ -232,7 +229,7 @@ Configure which OBD2 parameters to query in:
 
 - ❗ **Cannot connect to OBD2 adapter**
   - Verify device is connected: `ls /dev/ttyUSB*` or `ls /dev/ttyACM*`
-  - Check permissions: `sudo chmod 666 /dev/ttyUSB0`
+  - Check permissions: `ls -l /dev/ttyUSB0`
   - Add user to dialout group: `sudo usermod -aG dialout $USER && sudo reboot`
   - Verify OBD_PORT environment variable is correct
 
@@ -247,7 +244,7 @@ Configure which OBD2 parameters to query in:
 - ❗ **Backend won't start**
   - Verify .NET 8.0 SDK is installed: `dotnet --version`
   - Check for port conflicts on port 8000
-  - Review logs: `docker-compose logs obd_backend`
+  - Review logs: `docker compose logs obd_backend`
   - Ensure serial port device is accessible
 
 - ❗ **WebSocket connection failed**
@@ -275,14 +272,14 @@ Configure which OBD2 parameters to query in:
   - Reboot system: `sudo reboot`
 
 - ❗ **Cannot access devices in container**
-  - Verify device mapping in docker-compose.yml
+  - Verify OBD_DEVICE in docker-compose.prod.yml
   - Use `--privileged` flag if necessary (not recommended for production)
 
 ### Raspberry Pi Specific
 
 - ❗ **Insufficient memory**
   - Increase swap size
-  - Use production build instead of development: `docker-compose -f docker-compose.prod.yml up -d`
+  - Use production build instead of development: `bash ./deploy-pi.sh --local`
 
 - ❗ **Slow performance**
   - Ensure using ARM-optimized images

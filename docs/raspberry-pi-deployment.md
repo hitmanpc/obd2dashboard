@@ -1,207 +1,108 @@
-# 🚀 Manual Raspberry Pi Deployment Guide
+# Raspberry Pi deployment
 
-This guide will help you deploy the OBD2 Dashboard manually on your Raspberry Pi.
+Use 64-bit Raspberry Pi OS, Git, curl, Docker Engine and Docker Compose V2
+with support for `up --wait --wait-timeout`. See the [quick start](../QUICKSTART.md)
+for installation. On a trusted LAN, the dashboard listens on port 3000 and the
+backend on port 8000. These services have no authentication. Keep them off the public internet.
 
-## 📋 Prerequisites
+## Choose the adapter
 
-### 1. Raspberry Pi Setup
-- Raspberry Pi 4 (recommended) or Pi 3B+
-- Raspberry Pi OS (32-bit or 64-bit)
-- SSH enabled (for remote access)
-- Internet connection
+Connect the adapter before starting production. Find it with
+`ls -l /dev/serial/by-id/ /dev/ttyUSB* /dev/ttyACM*`. The default host device is
+`/dev/ttyUSB0`. To use a different host path, export it before deploying.
 
-### 2. Install Docker
 ```bash
-# Install Docker
-curl -fsSL https://get.docker.com -o get-docker.sh
-sudo sh get-docker.sh
-
-# Add your user to docker and dialout (serial/USB) groups
-sudo usermod -aG docker,dialout $USER
-
-# Install Docker Compose plugin
-sudo apt update
-sudo apt install -y docker-compose-plugin
-
-# Reboot to apply group changes
-sudo reboot
+export OBD_DEVICE=/dev/ttyACM0
 ```
 
-### 3. Verify Installation
+For a persistent setting, add `OBD_DEVICE=/dev/ttyACM0` to the checkout's
+local `.env` file. The container always sees the selected device at
+`/dev/ttyUSB0`. For GPIO UART, enable the serial interface and disable the
+serial login console in raspi-config before selecting `/dev/serial0`.
+
+## Install and update
+
+Download the installer **outside** the checkout. Git needs an empty destination
+for the initial clone. If migrating an existing installation, stop the old stack
+from its original directory before switching paths. Keep your local settings.
+
 ```bash
-# After reboot, verify Docker and Compose are working
-docker --version
-docker compose version
+cd "$HOME"
+curl -fsSL https://raw.githubusercontent.com/hitmanpc/obd2dashboard/main/deploy-pi.sh -o deploy-pi.sh
+bash ./deploy-pi.sh
 ```
 
-## 🔌 Hardware Setup
+The installer clones or fast-forwards main in `~/Documents/obd2dashboard`.
+It builds the checked-out revision before replacing containers. To use a
+published pair of compatible images instead, export `IMAGE_TAG` with their
+shared tag before running the script. The script exits on pull or build failure.
+To update later, run the following from the Pi.
 
-### OBD2 Adapter Connection
-1. **USB OBD2 Adapter**: Connect to any USB port
-   - Device will appear as `/dev/ttyUSB0` (most common)
-   - Check with: `ls /dev/ttyUSB*`
-
-2. **GPIO UART Connection** (advanced):
-   - Device will appear as `/dev/serial0` or `/dev/ttyAMA0`
-   - Requires enabling UART in `/boot/config.txt`
-
-## 🚀 Deployment Steps
-
-### 1. Download Deployment Script
-```bash
-# Create project directory
-mkdir -p ~/Documents/obd2dashboard
-cd ~/Documents/obd2dashboard
-
-# Download the deployment script
-wget https://raw.githubusercontent.com/hitmanpc/obd2dashboard/main/deploy-pi.sh
-chmod +x deploy-pi.sh
-```
-
-### 2. Run Deployment
-```bash
-# Deploy the application
-./deploy-pi.sh
-```
-
-### 3. Check OBD2 Device
-```bash
-# Find your OBD2 adapter
-ls /dev/ttyUSB* /dev/serial* 2>/dev/null
-
-# If using different device, edit docker-compose.yml
-nano docker-compose.yml
-# Change the device mapping: "/dev/ttyUSB0:/dev/ttyUSB0"
-```
-
-### 4. Access Your Dashboard
-- **Frontend**: `http://[Pi-IP]:3000`
-- **Backend**: `http://[Pi-IP]:8000`
-- **Find Pi IP**: `hostname -I`
-
-## 🔧 Manual Commands
-
-### Start Services
 ```bash
 cd ~/Documents/obd2dashboard
-docker-compose up -d
+bash ./deploy-pi.sh
 ```
 
-### Stop Services
+Use `bash ./deploy-pi.sh --local` to build a specific checkout without fetching
+main. Add `--force-recreate` to replace unchanged containers.
+
+## Verify and manage production
+
+Use the standalone production file for every command. Bare `docker compose up`
+loads the development emulator. Stop one stack before starting the other.
+
 ```bash
 cd ~/Documents/obd2dashboard
-docker-compose down
+docker compose -f docker-compose.prod.yml ps
+curl -fsS http://127.0.0.1:8000/health
+curl -fsS http://127.0.0.1:3000/ >/dev/null
+hostname -I
 ```
 
-### View Logs
+The health endpoint reports HTTP readiness independently of the adapter.
+Open `http://<pi-ip>:3000` from another device. Check for changing readings
+and WebSocket frames on `/ws`. Reboot the Pi and repeat these checks. Docker
+must start at boot and the mapped adapter must be available.
+
+The production frontend proxies `/ws` through Nginx on the same origin.
+For the optional HTTPS proxy, provide `ssl/cert.pem` and `ssl/key.pem` and
+run `docker compose -f docker-compose.prod.yml --profile with-nginx up -d`.
+Use the same profile for management commands when enabled.
+
+```bash
+docker compose -f docker-compose.prod.yml logs --tail=50
+docker compose -f docker-compose.prod.yml restart obd_backend
+docker compose -f docker-compose.prod.yml down
+```
+
+If the stack fails, check the selected device, Docker and dialout group membership,
+free space (`df -h`), memory (`docker stats`) and port conflicts (`ss -ltn`).
+After adding groups, sign in again. If the dashboard loads without data, check
+the serial connection and the backend logs before relying on measurements.
+
+## Roll back
+
+Record the working commit with `git rev-parse HEAD` before updating. To restore
+a previous version that supports this deployment script, start from a clean
+checkout and substitute the recorded commit below. Unset any image tag so
+the build uses that revision.
+
 ```bash
 cd ~/Documents/obd2dashboard
-docker-compose logs -f
+unset IMAGE_TAG
+git switch --detach <working-commit>
+bash ./deploy-pi.sh --local
 ```
 
-### Update Application
-```bash
-cd ~/Documents/obd2dashboard
-./deploy-pi.sh
-```
+Verify both endpoints and telemetry again. Run `git switch main` before the
+next normal update. For prebuilt images, use the last tested tag with its
+matching Compose configuration.
 
-## 🛠️ Troubleshooting
+## GitHub Actions
 
-### Common Issues
-
-1. **Permission Denied on OBD2 Device**
-   ```bash
-   sudo chmod 666 /dev/ttyUSB0
-   # Or add user to dialout group
-   sudo usermod -aG dialout $USER
-   ```
-
-2. **Docker Permission Denied**
-   ```bash
-   sudo usermod -aG docker $USER
-   sudo reboot
-   ```
-
-3. **Port Already in Use**
-   ```bash
-   # Check what's using the port
-   sudo netstat -tulpn | grep :3000
-   sudo netstat -tulpn | grep :8000
-   ```
-
-4. **Can't Connect to OBD2 Adapter**
-   - Check device exists: `ls /dev/ttyUSB*`
-   - Verify adapter compatibility
-   - Try different USB ports
-
-### Check Service Status
-```bash
-# View running containers
-docker ps
-
-# Check container logs
-docker logs obd_backend
-docker logs react_frontend
-
-# Restart specific service
-docker-compose restart obd_backend
-```
-
-## 📱 Remote Access
-
-### Access from Phone/Computer
-1. **Find Pi IP**: `hostname -I` on Pi
-2. **Connect**: `http://192.168.1.XXX:3000` (replace with actual IP)
-3. **Make Static**: Set static IP in router settings
-
-### Port Forwarding (Optional)
-To access from outside your network:
-1. Router settings → Port Forwarding
-2. Forward external port 8080 → Pi IP:3000
-3. Access via: `http://[external-ip]:8080`
-
-## 🔄 Updates
-
-### Manual Update Process
-```bash
-cd ~/Documents/obd2dashboard
-./deploy-pi.sh  # This will pull latest code and images
-```
-
-### Check for Updates
-```bash
-cd ~/Documents/obd2dashboard
-git remote -v  # Shows repository URL
-git log --oneline -5  # Shows recent commits
-```
-
-## 📊 Monitoring
-
-### System Resources
-```bash
-# Check CPU/Memory usage
-htop
-
-# Check disk space
-df -h
-
-# Check Docker resource usage
-docker stats
-```
-
-### Application Health
-```bash
-# Test frontend
-curl http://localhost:3000
-
-# Test backend (if health endpoint exists)
-curl http://localhost:8000/health
-
-# Check if ports are listening
-netstat -tlnp | grep :3000
-netstat -tlnp | grep :8000
-```
-
----
-
-**Need help?** Create an issue on GitHub: https://github.com/hitmanpc/obd2dashboard/issues
+The self-hosted workflow runs the installer on the Pi when main changes.
+The manual SSH workflow also deploys main. Its runner needs a network route
+to the Pi, GitHub secret `PI_SSH_PRIVATE_KEY` and a verified SSH known_hosts
+entry in `PI_KNOWN_HOSTS` matching the supplied hostname or IP. Verify the
+host fingerprint on the Pi before saving the entry. A hosted runner cannot
+normally reach a private LAN address or resolve a local mDNS name.

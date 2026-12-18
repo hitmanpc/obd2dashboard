@@ -1,7 +1,8 @@
-# Production docker-compose for Raspberry Pi deployment
+# Standalone production stack. Use docker compose -f docker-compose.prod.yml ...
 services:
   obd_backend:
-    image: ghcr.io/${GITHUB_REPOSITORY:-hitmanpc/obd2dashboard}-backend:latest
+    build: ./backend
+    image: ghcr.io/${GITHUB_REPOSITORY:-hitmanpc/obd2dashboard}-backend:${IMAGE_TAG:-latest}
     container_name: obd_backend
     environment:
       - OBD_PORT=/dev/ttyUSB0
@@ -10,21 +11,21 @@ services:
       # Use /dev/ttyUSB0 for USB-to-OBD2 adapters
     ports:
       - "8000:8000"
-    privileged: true
     devices:
-      - "/dev/ttyUSB0:/dev/ttyUSB0"  # Adjust based on your OBD2 adapter
+      - "${OBD_DEVICE:-/dev/ttyUSB0}:/dev/ttyUSB0"
     volumes:
       - ./logs:/app/logs  # Persist logs
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:8000/health"]
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 40s
 
   react_frontend:
-    image: ghcr.io/${GITHUB_REPOSITORY:-hitmanpc/obd2dashboard}-frontend:latest
+    build: ./frontend
+    image: ghcr.io/${GITHUB_REPOSITORY:-hitmanpc/obd2dashboard}-frontend:${IMAGE_TAG:-latest}
     container_name: react_frontend
     ports:
       - "3000:3000"
@@ -33,7 +34,7 @@ services:
         condition: service_healthy
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:3000"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -54,4 +55,4 @@ services:
       - obd_backend
     restart: unless-stopped
     profiles:
-      - with-nginx  # Use with: docker-compose --profile with-nginx up
+      - with-nginx  # Use with: docker compose -f docker-compose.prod.yml --profile with-nginx up

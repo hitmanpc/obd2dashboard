@@ -13,15 +13,20 @@ sudo usermod -aG docker,dialout $USER
 
 # Install Docker Compose Plugin
 sudo apt update
-sudo apt install -y docker-compose-plugin
+sudo apt install -y docker-compose-plugin git curl
 
 # Reboot to apply changes
 sudo reboot
 ```
 
 ### 2. Deploy the Application
+
+Connect the adapter first. The default is `/dev/ttyUSB0`. To change it, run
+`export OBD_DEVICE=/dev/ttyACM0` with your actual device before installing.
+
 ```bash
-# Download and run deployment script
+# Download outside the Git checkout
+cd "$HOME"
 curl -fsSL https://raw.githubusercontent.com/hitmanpc/obd2dashboard/main/deploy-pi.sh -o deploy-pi.sh
 chmod +x deploy-pi.sh
 ./deploy-pi.sh
@@ -31,25 +36,19 @@ chmod +x deploy-pi.sh
 - Open browser and go to: `http://[your-pi-ip]:3000`
 - Find your Pi IP with: `hostname -I`
 
-## 🔌 Connect OBD2 Adapter
-
-1. **Plug in your OBD2 adapter** (USB)
-2. **Check it's detected**: `ls /dev/ttyUSB*`
-3. **If using different device**, edit the docker-compose.yml device mapping
-
 ## 🛠️ Management Commands
 
 ```bash
 cd ~/Documents/obd2dashboard
 
 # View logs
-docker-compose logs -f
+docker compose -f docker-compose.prod.yml logs -f
 
 # Stop application
-docker-compose down
+docker compose -f docker-compose.prod.yml down
 
 # Start application
-docker-compose up -d
+docker compose -f docker-compose.prod.yml up -d
 
 # Update to latest version
 ./deploy-pi.sh
@@ -65,10 +64,7 @@ docker-compose up -d
 
 ### Can't access OBD2 device?
 ```bash
-# Give permission to device
-sudo chmod 666 /dev/ttyUSB0
-
-# Or add user to dialout group
+# Add user to dialout group
 sudo usermod -aG dialout $USER
 sudo reboot
 ```
