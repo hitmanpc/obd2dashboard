@@ -1,6 +1,6 @@
 # Dashboard visual checks
 
-On Linux x64 with Node 24 and Python 3, run these commands from the repo root.
+On Linux x64 with Node 22 and Python 3, run these commands from the repo root.
 
 ```bash
 (cd frontend && npm ci && npm run build)
@@ -28,3 +28,6 @@ For an intentional visual change, rebuild the frontend, inspect the actual
 and diff images under `test-results/` or in the CI artifact, then run
 `npm test -- --update-snapshots` in this directory. Review the PNG changes
 before committing them. Use Ubuntu 24.04 x64 to match CI.
+
+[Sampled compact replay](compact-replay.gif) shows the simulated alerts,
+stale readings and recovery at 640×240.
