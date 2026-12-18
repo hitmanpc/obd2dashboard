@@ -5,6 +5,41 @@ with support for `up --wait --wait-timeout`. See the [quick start](../QUICKSTART
 for installation. On a trusted LAN, the dashboard listens on port 3000 and the
 backend on port 8000. These services have no authentication. Keep them off the public internet.
 
+## Test the emulator alongside an existing installation
+
+Use this stack on a trusted LAN to try the built dashboard without a USB
+adapter. It has its own Compose project, no host devices and no privileged
+containers. Only the dashboard is published, on port 3001 by default.
+The Nginx frontend proxies `/ws` to the backend inside the stack. No change
+to the USB installer or the services on 3000 and 8000 is required.
+
+From the revision under test run the following commands.
+
+```bash
+docker compose -f docker-compose.emulator.yml up -d --build --wait --wait-timeout 180
+docker compose -f docker-compose.emulator.yml run --rm -T check
+```
+
+The check loads the dashboard, requires fresh `simulated` RPM and speed
+readings and switches one WebSocket session from mph to km/h. It uses
+Node in a temporary container. In a browser open `http://<pi-ip>:3001`
+and confirm **Simulated**. To choose a different host port, export
+`EMULATOR_HTTP_PORT` before starting. Set it to `127.0.0.1:3001` for
+local-only access.
+
+With the browser open, stop just the simulator. Confirm the readings clear,
+then restart the simulator and verify the readings return without a reload.
+
+```bash
+docker compose -f docker-compose.emulator.yml stop obd_emulator
+docker compose -f docker-compose.emulator.yml start obd_emulator
+```
+
+To remove just this test stack, run
+`docker compose -f docker-compose.emulator.yml down`. Use the explicit
+file for all commands. The USB installation and hardware checks below
+remain separate.
+
 ## Choose the adapter
 
 Connect the adapter before starting production. Find it with
