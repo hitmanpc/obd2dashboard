@@ -12,6 +12,24 @@ spec.loader.exec_module(kiosk)
 
 
 class KioskTest(unittest.TestCase):
+    def test_power_settings(self):
+        report = "Pointer Control:\n  timeout:  600    cycle: 600\n  DPMS is Enabled\n  Monitor is On"
+        self.assertEqual(list(kiosk.power_settings(report)),
+                         ["timeout:  600    cycle: 600", "DPMS is Enabled", "Monitor is On"])
+
+    @patch.object(kiosk, "HTTPConnection")
+    def test_read_only_helper(self, client):
+        connection = client.return_value
+        response = connection.getresponse.return_value
+        response.status = 200
+        response.read.return_value = b"km/h"
+        self.assertEqual(kiosk.unit_status(), "responding")
+        connection.request.assert_called_once_with("GET", "/unit", headers={"Origin": "http://127.0.0.1:3000"})
+        response.read.return_value = b"other"
+        self.assertEqual(kiosk.unit_status(), "unavailable")
+        connection.request.side_effect = ConnectionRefusedError
+        self.assertEqual(kiosk.unit_status(), "unavailable")
+
     def test_chromium_process_title(self):
         args = ["chromium", "--kiosk", kiosk.URL]
         for sep in (" ", "\0"):
