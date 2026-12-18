@@ -1,5 +1,7 @@
 # 🚗 OBD2 Dashboard - Quick Start (Raspberry Pi)
 
+For a [standalone emulator on port 3001](docs/raspberry-pi-deployment.md#test-the-emulator-alongside-an-existing-installation), use the dedicated Compose file. It needs no USB adapter and can run alongside another dashboard.
+
 Deploy your OBD2 Dashboard on Raspberry Pi in just a few commands!
 
 ## ⚡ Quick Install
