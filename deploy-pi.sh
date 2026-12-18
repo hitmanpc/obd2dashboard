@@ -24,7 +24,23 @@ fi
 shift
 cd "$(dirname "$0")"
 
-compose=(docker compose -f docker-compose.prod.yml)
+# Let Compose parse .env without executing its contents as shell commands.
+mode=$(docker compose -f docker-compose.prod.yml config --environment | sed -n 's/^OBD_MODE=//p')
+case "${mode:-vehicle}" in
+    vehicle)
+        mode=vehicle
+        compose=(docker compose -f docker-compose.prod.yml)
+        ;;
+    emulator)
+        compose=(docker compose -f docker-compose.emulator.yml)
+        if [[ -n ${IMAGE_TAG:-} ]]; then
+            echo "Emulator mode requires a local build. Unset IMAGE_TAG." >&2
+            exit 1
+        fi
+        ;;
+    *) echo "Invalid OBD_MODE. Choose emulator or vehicle." >&2; exit 1 ;;
+esac
+echo "Dashboard mode: $mode"
 options=(--wait --wait-timeout 150)
 if [[ ${1:-} == --force-recreate ]]; then
     options+=(--force-recreate)
@@ -37,9 +53,15 @@ else
     "${compose[@]}" build
 fi
 
+# Stop only our simulator when returning to USB. Leave unrelated stacks alone.
+if [[ $mode == vehicle ]]; then
+    docker compose -f docker-compose.emulator.yml stop obd_emulator
+fi
+
 if ! "${compose[@]}" up --no-build --pull never "${options[@]}" ||
    ! curl -fsS --max-time 5 http://127.0.0.1:8000/health ||
-   ! curl -fsS --max-time 5 http://127.0.0.1:3000/ >/dev/null; then
+   ! curl -fsS --max-time 5 http://127.0.0.1:3000/ >/dev/null ||
+   ! "${compose[@]}" run --rm -T check; then
     echo "Deployment failed. Review the container status and logs below." >&2
     "${compose[@]}" ps -a
     "${compose[@]}" logs --tail=30

@@ -5,6 +5,41 @@ with support for `up --wait --wait-timeout`. See the [quick start](../QUICKSTART
 for installation. On a trusted LAN, the dashboard listens on port 3000 and the
 backend on port 8000. These services have no authentication. Keep them off the public internet.
 
+## Dashboard mode
+
+Use one checkout in `~/Documents/obd2dashboard`. Save these settings in
+its untracked `.env` file for emulator testing. Preserve unrelated settings.
+
+```dotenv
+OBD_MODE=emulator
+OBD_DEVICE=/dev/ttyUSB0
+```
+
+Run `bash deploy-pi.sh --local` after changing the file. Both modes serve
+the built dashboard at `http://<pi-ip>:3000`. The installer uses Compose to
+read the configuration. Exported environment variables override the file.
+
+| OBD_MODE | Compose file | Expected result |
+| --- | --- | --- |
+| `emulator` | `docker-compose.emulator.yml` | Simulated data through a virtual serial link, no USB devices. Port 8000 is loopback only. |
+| `vehicle` (default) | `docker-compose.prod.yml` | Live adapter data. The emulator is stopped and never substitutes for a missing adapter. |
+
+For vehicle mode, connect the adapter, set `OBD_MODE=vehicle` and select
+the device below. The installer runs a temporary Node container that checks
+the dashboard, the WebSocket source, advancing samples and the unit switch.
+It reports failure after 45 seconds without readings. Check the ignition,
+device mapping and backend logs. Missing readings stay unavailable.
+Prebuilt image tags apply only to vehicle deployments.
+
+For emulator recovery testing use the following commands with the dashboard
+open. Confirm readings clear and return without a browser reload.
+
+```bash
+docker compose -f docker-compose.emulator.yml stop obd_emulator
+docker compose -f docker-compose.emulator.yml start obd_emulator
+docker compose -f docker-compose.emulator.yml run --rm -T check
+```
+
 ## Choose the adapter
 
 Connect the adapter before starting production. Find it with
@@ -48,7 +83,7 @@ main. Add `--force-recreate` to replace unchanged containers.
 
 ## Verify and manage production
 
-Use the standalone production file for every command. Bare `docker compose up`
+The commands below use vehicle mode. Substitute `docker-compose.emulator.yml` for emulator mode. Bare `docker compose up`
 loads the development emulator. Stop one stack before starting the other.
 
 ```bash
