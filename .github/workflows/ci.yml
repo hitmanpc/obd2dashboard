@@ -1,6 +1,8 @@
 name: CI
 
 on:
+  workflow_call:
+  workflow_dispatch:
   push:
     branches: [main]
   pull_request:
@@ -14,10 +16,10 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up .NET 8
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           dotnet-version: 8.0.x
 
@@ -40,12 +42,12 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Set up Node 20
-        uses: actions/setup-node@v4
+      - name: Set up Node 22
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
@@ -61,13 +63,21 @@ jobs:
           CI: true
 
   deployment:
-    name: Production containers (no vehicle)
-    runs-on: ubuntu-latest
+    name: Production containers (no vehicle, ${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     env:
       OBD_DEVICE: /dev/null
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Check emulator and production isolation
         run: |
           bash -n deploy-pi.sh
@@ -88,7 +98,11 @@ jobs:
         run: docker compose -f docker-compose.prod.yml up --build --wait --wait-timeout 150
       - name: Check readiness, dashboard and WebSocket proxy
         run: |
-          bash verify-pi.sh --ci
+          if [[ "${{ matrix.arch }}" == arm64 ]]; then
+            bash verify-pi.sh
+          else
+            bash verify-pi.sh --ci
+          fi
           curl -fsS http://127.0.0.1:8000/health | jq -e '.status == "ok"'
           curl -fsS http://127.0.0.1:3000/ | grep -q 'id="root"'
           # A plain HTTP request must reach the WebSocket handler and be rejected.
@@ -102,7 +116,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Deploy the permanent dashboard in emulator mode
         run: |
           echo OBD_MODE=emulator > .env
