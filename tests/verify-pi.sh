@@ -8,6 +8,8 @@ dpkg() {
 }
 docker() {
     case "$*" in
+        'compose -f docker-compose.prod.yml config --environment') echo "OBD_MODE=${OBD_MODE:-vehicle}" ;;
+        "compose -f docker-compose.${OBD_MODE:-prod}.yml ps -q "*) echo "${!#}" ;;
         'compose version') echo "Compose test" ;;
         'image inspect --format {{.Os}}/{{.Architecture}} sha256:test') echo "linux/${IMAGE_ARCH:-arm64}" ;;
         'inspect --format {{.Image}} '*) echo sha256:test ;;
@@ -26,6 +28,7 @@ curl() {
 }
 export -f dpkg docker curl
 bash verify-pi.sh
+OBD_MODE=emulator bash verify-pi.sh >/dev/null
 HOST_ARCH=amd64 IMAGE_ARCH=amd64 bash verify-pi.sh --ci >/dev/null
 for fault in HOST_ARCH=amd64 IMAGE_ARCH=amd64 HEALTH=unhealthy BACKEND_REPLY=error FRONTEND_REPLY=error; do
     if env "$fault" bash verify-pi.sh >/dev/null 2>&1; then

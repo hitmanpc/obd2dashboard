@@ -29,12 +29,21 @@ check 'Host architecture' "$(dpkg --print-architecture)" "$expected"
 revision=$(git rev-parse HEAD)
 printf 'Checkout: %s\n' "$revision"
 docker compose version
-docker inspect --format 'Backend devices: {{json .HostConfig.Devices}}' obd_backend
+mode=$(docker compose -f docker-compose.prod.yml config --environment | sed -n 's/^OBD_MODE=//p')
+case ${mode:-vehicle} in
+    emulator) compose=(docker compose -f docker-compose.emulator.yml) ;;
+    vehicle)  compose=(docker compose -f docker-compose.prod.yml) ;;
+    *) echo "Unexpected dashboard mode" >&2; exit 1 ;;
+esac
+echo "Configured mode: ${mode:-vehicle}"
+backend=$("${compose[@]}" ps -q obd_backend)
+docker inspect --format 'Backend devices: {{json .HostConfig.Devices}}' "$backend"
 for service in obd_backend react_frontend; do
-    docker inspect --format '{{.Name}} {{.Config.Image}} {{.Image}} started {{.State.StartedAt}}' "$service"
-    image=$(docker inspect --format '{{.Image}}' "$service")
+    container=$("${compose[@]}" ps -q "$service")
+    docker inspect --format '{{.Name}} {{.Config.Image}} {{.Image}} started {{.State.StartedAt}}' "$container"
+    image=$(docker inspect --format '{{.Image}}' "$container")
     check "$service platform" "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")" "linux/$expected"
-    check "$service health" "$(docker inspect --format '{{.State.Health.Status}}' "$service")" healthy
+    check "$service health" "$(docker inspect --format '{{.State.Health.Status}}' "$container")" healthy
 done
 
 if curl -fsS --max-time 5 http://127.0.0.1:8000/health | grep -Eq '"status"[[:space:]]*:[[:space:]]*"ok"'; then

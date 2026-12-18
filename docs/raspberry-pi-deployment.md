@@ -123,7 +123,7 @@ set -o pipefail
 bash "$HOME/verify-pi.sh" 2>&1 | tee "$HOME/dashboard-fresh.log"
 ```
 
-This read-only check reports the OS, checkout revision, device mapping,
+This read-only check reports the configured mode, OS, checkout revision, device mapping,
 running image IDs, container start times and both HTTP probes. It exits
 nonzero for a failed probe, unhealthy container or architecture mismatch.
 The checkout revision alone cannot identify a prebuilt image. Compare the
@@ -140,6 +140,27 @@ Record pass, fail or untested for each check and note any manual intervention.
 | Repeat deployment | | | | |
 | Automatic recovery after reboot | | | | |
 | Rollback | | | | |
+
+## Migrating the existing test installation
+
+Use the **Deploy to Raspberry Pi (Self-Hosted)** workflow on main. Choose
+`inspect` to check the current deployment branch, test containers and kiosk
+dependencies. An automatic push leaves a running `react_frontend_test`
+alone until the one-time migration is requested.
+
+Use `migrate-emulator` only for the existing three-container test setup.
+It requires a clean tracked checkout, a main branch that can fast-forward
+and all three named test containers. It records the branch, revision,
+existing configuration and image IDs under
+`~/.local/state/obd2dashboard/test-install`. The installer sets
+`OBD_MODE=emulator` in the permanent checkout, builds the replacement and
+stops the three test containers only after the builds succeed. A failed
+cutover restores the previous branch, settings and test containers.
+
+To undo a successful migration, select `restore-tests` before removing the
+old containers or switching to vehicle mode. This restores the saved settings
+and starts the old containers. Normal updates use `deploy` and never perform
+a migration. Avoid editing the checkout during deployment.
 
 ## GitHub Actions
 
