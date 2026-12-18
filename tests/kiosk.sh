@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+sandbox=$(mktemp -d)
+cleanup() {
+    if [[ -n ${supervisor:-} ]]; then
+        kill "$supervisor" 2>/dev/null || true
+        wait "$supervisor" || true
+    fi
+    rm -rf "$sandbox"
+}
+trap cleanup EXIT
+export HOME="$sandbox/Pi user"
+unset DISPLAY WAYLAND_DISPLAY XDG_STATE_HOME XDG_CONFIG_HOME
+# Keep real browsers, desktop commands and the network out of these tests.
+for tool in bash mkdir grep install dirname flock rm; do
+    ln -s "$(command -v "$tool")" "$sandbox/$tool"
+done
+mkdir -p "$HOME/.config/autostart"
+entry="$HOME/.config/autostart/obd2dashboard.desktop"
+launcher="$HOME/.local/lib/obd2dashboard/kiosk.sh"
+echo 'unrelated entry' >"$entry"
+if bash kiosk.sh install; then exit 1; fi
+grep -q unrelated "$entry"
+rm "$entry"
+cat >"$sandbox/curl" <<'MOCK'
+#!/bin/bash
+if [[ ! -f $HOME/ready ]]; then touch "$HOME/ready"; exit 22; fi
+echo '<div id="root"></div>'
+MOCK
+cat >"$sandbox/chromium" <<'MOCK'
+#!/bin/bash
+echo "$*" >>"$HOME/launches"
+if [[ ! -f $HOME/crashed ]]; then touch "$HOME/crashed"; exit 1; fi
+trap 'echo stopped >>"$HOME/launches"; exit 0' TERM
+while true; do sleep 1; done
+MOCK
+cat >"$sandbox/sleep" <<'MOCK'
+#!/bin/bash
+/bin/sleep 0.05
+MOCK
+chmod +x "$sandbox/curl" "$sandbox/chromium" "$sandbox/sleep"
+ln -s /bin/touch "$sandbox/touch"
+ln -s /bin/cat "$sandbox/cat"
+export PATH="$sandbox"
+if bash kiosk.sh install; then exit 1; fi
+[[ ! -f $entry ]]
+/bin/ln -s /bin/true "$sandbox/lxsession"
+bash kiosk.sh install
+bash kiosk.sh install
+grep -Fxq "Exec=/bin/bash \"$launcher\" run" "$entry"
+bash kiosk.sh status | grep -q installed
+if bash "$launcher" run; then exit 1; fi
+
+for platform in x11 wayland; do
+    if [[ $platform == x11 ]]; then
+        export DISPLAY=:0
+    else
+        export WAYLAND_DISPLAY=wayland-0
+        rm "$sandbox/lxsession"
+        /bin/ln -s /bin/true "$sandbox/labwc"
+        /bin/ln -s /bin/true "$sandbox/lxsession-xdg-autostart"
+        bash kiosk.sh install
+    fi
+    : >"$HOME/launches"
+    bash "$launcher" run &
+    supervisor=$!
+    for _ in {1..100}; do
+        if [[ $(grep -c -- --kiosk "$HOME/launches") -ge 2 ]]; then break; fi
+        sleep 1
+    done
+    bash kiosk.sh status | grep -q 'supervisor active'
+    bash "$launcher" run # No duplicate instance.
+    [[ $(grep -c -- "--ozone-platform=$platform" "$HOME/launches") -eq 2 ]]
+    grep -Fq 'http://127.0.0.1:3000/?kiosk=1' "$HOME/launches"
+    bash kiosk.sh uninstall
+    wait "$supervisor"
+    unset supervisor
+    grep -q stopped "$HOME/launches"
+    [[ ! -e $entry && ! -e $launcher ]]
+    rm "$HOME/crashed" "$HOME/ready"
+done
+echo "Kiosk desktop and recovery checks passed."

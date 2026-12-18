@@ -1,0 +1,58 @@
+# Raspberry Pi dashboard kiosk
+
+Use Raspberry Pi OS **with Desktop**, a local display, Chromium, Bash,
+curl and flock (util-linux). The launcher targets labwc with LXSession XDG
+autostart on Wayland, or LXSession on X11. It opens the same port 3000
+dashboard in emulator and vehicle modes. It never chooses the data source.
+
+## Enable for the desktop user
+
+1. Verify that `http://127.0.0.1:3000/` works on the Pi. If you want
+   hands-free startup, enable **Desktop Autologin** for the intended user
+   in Raspberry Pi OS. Anyone with physical access will then have that
+   user's desktop session. Keep an administrative path such as SSH available.
+2. Run the following as that user, without sudo. The installer can run over
+   SSH or on the Pi's self-hosted runner without a graphical session.
+
+   ```bash
+   cd ~/Documents/obd2dashboard
+   bash kiosk.sh install
+   bash kiosk.sh status
+   ```
+
+   If the Pi runner uses the desktop account, the **Deploy to Raspberry Pi**
+   workflow on main also offers `install-kiosk`, `kiosk-status` and
+   `uninstall-kiosk`. None of these operations redeploys the containers.
+
+3. Log out and back in to start the kiosk. To test from a terminal inside
+   an existing desktop session, run `bash kiosk.sh run`. The launcher waits
+   for the local dashboard and restarts Chromium after it exits. The
+   **Alt+F4** shortcut closes Chromium briefly and tests its recovery.
+
+The installer creates a dedicated `~/.config/autostart/obd2dashboard.desktop`
+entry and a copy of the launcher in `~/.local/lib/obd2dashboard/kiosk.sh`.
+It leaves other autostart files, desktop power preferences and the user's
+regular browser profile alone. Reinstall after changing the launcher, then
+log out and back in. Check `~/.local/state/obd2dashboard/browser.log` for
+Chromium startup errors. A custom desktop must process XDG autostart entries.
+
+Only the `?kiosk=1` URL hides the pointer and requests a
+[screen wake lock](https://developer.mozilla.org/en-US/docs/Web/API/Screen_Wake_Lock_API).
+If the display still sleeps, check the desktop's screen blanking setting,
+screen locker and monitor timer. The browser or OS can deny the request.
+See the [Raspberry Pi kiosk guide](https://www.raspberrypi.com/tutorials/how-to-use-a-raspberry-pi-in-kiosk-mode/)
+for desktop preparation.
+
+## Verify and disable
+
+- On the target Pi, confirm fullscreen startup with no browser controls or
+  pointer. Leave it running past the normal blanking interval.
+- Restart the browser and dashboard separately and check that readings
+  recover. Check the source label each time.
+- Shut down using the OS and wait for shutdown to finish before removing
+  power. Restore power and confirm the desktop, containers and kiosk recover.
+  Record these results on #36. Automated tests use a mock desktop.
+- To stop the kiosk and remove its autostart entry, run
+  `bash kiosk.sh uninstall` as the desktop user from SSH or another terminal.
+  This retains the dedicated Chromium profile and leaves Docker running.
+  Review desktop auto-login separately if you enabled it.

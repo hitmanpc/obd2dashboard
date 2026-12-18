@@ -72,6 +72,7 @@ jobs:
           bash tests/deploy-pi.sh
           bash tests/verify-pi.sh
           bash tests/migrate-pi.sh
+          timeout 20 bash tests/kiosk.sh
           docker compose config --format json | jq -e '
             .services.obd_emulator and
             .services.obd_backend.build.target == "development" and
