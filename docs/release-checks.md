@@ -1,0 +1,31 @@
+# Release candidate checks
+
+Use **Actions → CI → Run workflow** on the candidate branch. Record the run URL
+and full commit SHA in [#37](https://github.com/hitmanpc/obd2dashboard/issues/37).
+The manual CI run uses GitHub-hosted machines and does not publish or deploy.
+Avoid creating a version tag to test CI. A tag matching `v*.*.*` calls this
+same suite and then starts publication automatically on success.
+
+Check these results against the candidate SHA.
+
+- Backend tests, virtual serial recovery and the simulated snapshot replay pass.
+- Frontend build and tests pass with Node 22, matching the Docker build.
+- The emulator stack serves moving simulated WebSocket readings.
+- Production containers build and run on both hosted AMD64 and native ARM64.
+  Inspect the architecture, image IDs and HTTP probes in both logs. These
+  checks use `/dev/null` in place of a USB adapter.
+
+Before tagging, complete the [Pi install and rollback checks](raspberry-pi-deployment.md),
+[kiosk checks](kiosk.md) and vehicle validation. Record tested adapter firmware,
+PID support and known limitations alongside the [telemetry reference](telemetry.md).
+Published images are rebuilt by Buildx. Verify their registry digests and both
+architectures separately in [#38](https://github.com/hitmanpc/obd2dashboard/issues/38).
+
+## Runner compatibility
+
+The workflows pin JavaScript actions to full commits. When refreshing pins,
+verify the upstream action runtime, release notes and runner requirements.
+[Checkout v7](https://github.com/actions/checkout/blob/3d3c42e5aac5ba805825da76410c181273ba90b1/README.md)
+runs on Node 24 and requires runner 2.327.1 or newer. The Pi checkout keeps
+credential persistence disabled. Check the runner version in the latest
+self-hosted job's setup log before updating the Pi workflow.

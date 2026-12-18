@@ -10,7 +10,13 @@ env:
   IMAGE_NAME: ${{ github.repository }}
 
 jobs:
+  validate:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
   release:
+    needs: validate
     name: Create Release
     runs-on: ubuntu-latest
     permissions:
@@ -19,19 +25,18 @@ jobs:
     
     steps:
     - name: Checkout code
-      uses: actions/checkout@v4
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
     - name: Setup .NET
-      uses: actions/setup-dotnet@v4
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
       with:
         dotnet-version: '8.0.x'
 
     - name: Setup Node.js
-      uses: actions/setup-node@v4
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
       with:
-        node-version: '18.x'
-        cache: 'npm'
-        cache-dependency-path: frontend/package-lock.json
+        node-version: 22
+        package-manager-cache: false
 
     - name: Build backend
       run: |
@@ -45,18 +50,23 @@ jobs:
         npm run build
 
     - name: Log in to Container Registry
-      uses: docker/login-action@v3
+      uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
       with:
         registry: ${{ env.REGISTRY }}
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
 
+    - name: Enable ARM64 builds
+      uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+      with:
+        platforms: arm64
+
     - name: Set up Docker Buildx
-      uses: docker/setup-buildx-action@v3
+      uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
     - name: Extract metadata
       id: meta
-      uses: docker/metadata-action@v5
+      uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
       with:
         images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
         tags: |
@@ -65,7 +75,7 @@ jobs:
           type=semver,pattern={{major}}.{{minor}}
 
     - name: Build and push backend Docker image
-      uses: docker/build-push-action@v5
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
       with:
         context: ./backend
         file: ./backend/Dockerfile
@@ -75,7 +85,7 @@ jobs:
         labels: ${{ steps.meta.outputs.labels }}
 
     - name: Build and push frontend Docker image
-      uses: docker/build-push-action@v5
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
       with:
         context: ./frontend
         file: ./frontend/Dockerfile
@@ -91,16 +101,11 @@ jobs:
         cd ../../frontend/build
         tar -czf ../../obd2dashboard-frontend-${{ steps.meta.outputs.version }}.tar.gz .
 
-    - name: Generate changelog
-      id: changelog
-      run: |
-        echo "## What's Changed" > CHANGELOG.md
-        git log $(git describe --tags --abbrev=0 HEAD^)..HEAD --pretty=format:"* %s (%h)" >> CHANGELOG.md
-
     - name: Create GitHub Release
-      uses: softprops/action-gh-release@v1
+      uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
       with:
-        body_path: CHANGELOG.md
+        generate_release_notes: true
+        fail_on_unmatched_files: true
         files: |
           obd2dashboard-backend-${{ steps.meta.outputs.version }}.tar.gz
           obd2dashboard-frontend-${{ steps.meta.outputs.version }}.tar.gz
