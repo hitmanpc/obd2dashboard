@@ -17,6 +17,13 @@ public class PidTests
     [InlineData("Speed", "410D00", "0")]
     [InlineData("CoolantTemp", "41 05 7B", "83")]
     [InlineData("CoolantTemp", "410500", "-40")]
+    [InlineData("CoolantTemp", "410528", "0")]
+    [InlineData("CoolantTemp", "4105AA", "130")]
+    [InlineData("FuelLevel", "412F00", "0.0")]
+    [InlineData("FuelLevel", "412F80", "50.2")]
+    [InlineData("FuelLevel", "412FFF", "100.0")]
+    [InlineData("ModuleVoltage", "41 42 30 39", "12.345")]
+    [InlineData("ModuleVoltage", "41420000", "0.000")]
     [InlineData("Throttle", "411180", "50.2")]
     public void DecodesMatchingPayloads(string name, string reply, string expected)
     {
@@ -102,7 +109,7 @@ public class PidTests
             sent.Add(command);
             return command switch
             {
-                "0100" => "4100383B8013",
+                "0100" => "4100383B8012",
                 "010C" => "410C09B0",
                 "010D" => "410D04",
                 "0111" when !timeout => "4111FF",
@@ -134,6 +141,67 @@ public class PidTests
         poller.Poll();
         clock.Advance(3000);
         Assert.False(Fields(poller.Poll()).ContainsKey("CoolantTemp"));
+    }
+
+    [Theory]
+    [InlineData("NO DATA")]
+    [InlineData("414000020001")]
+    [InlineData("41200002")]
+    [InlineData("412000000000")]
+    public void MissingInvalidOrEmptyExtendedMaskStopsDiscovery(string reply)
+    {
+        var poller = new PidPoller(command => command switch
+        {
+            "0100" => "410000080001",
+            "0120" => reply,
+            "010D" => "410D00",
+            _ => throw new InvalidOperationException(command)
+        }, new ManualClock());
+        Assert.Equal("0", Fields(poller.Poll())["Speed"]);
+    }
+
+    [Fact]
+    public void ExtendedPidsRotateWithFastPollsAndClearOnFailure()
+    {
+        var clock = new ManualClock();
+        bool failed = false;
+        var poller = new PidPoller(command => command switch
+        {
+            "0100" => "4100383B8013",
+            "0120" => "412000020000\r412000000001",
+            "0140" => "414040000001",
+            "010C" => "410C09B0",
+            "010D" => "410D04",
+            "0111" => "4111FF",
+            "0105" => failed ? "NO DATA" : "4105AA",
+            "012F" => failed ? "NO DATA" : "412F80",
+            "0142" => failed ? "414230" : "41423039",
+            _ => throw new InvalidOperationException(command)
+        }, clock);
+
+        var fields = Fields(poller.Poll());
+        Assert.False(fields.ContainsKey("FuelLevel"));
+        for (int i = 0; i < 8; i++)
+        {
+            clock.Advance(400);
+            fields = Fields(poller.Poll());
+            Assert.Equal("620", fields["RPM"]);
+            Assert.Equal("4", fields["Speed"]);
+            if (i >= 3)
+            {
+                Assert.Equal("130", fields["CoolantTemp"]);
+                Assert.Equal("50.2", fields["FuelLevel"]);
+                Assert.Equal("12.345", fields["ModuleVoltage"]);
+            }
+        }
+        failed = true;
+        foreach (string key in new[] { "Throttle", "CoolantTemp", "FuelLevel", "ModuleVoltage" })
+        {
+            clock.Advance(400);
+            fields = Fields(poller.Poll());
+            Assert.Equal("620", fields["RPM"]);
+            if (key != "Throttle") Assert.False(fields.ContainsKey(key));
+        }
     }
 
     [Fact]

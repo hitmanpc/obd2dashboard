@@ -15,3 +15,16 @@ The reference's middle gauge is **oil pressure**, with a 0–100 scale. It reads
 The preview uses the HTML's sample readings through a simulated WebSocket: 55 mph, 4,500 RPM, gear 4, transmission 178°F, oil pressure 58, engine 220°F, coolant 58%, fuel 72%, odometer 012345.6 mi and range 289 mi. These are comparison fixtures, not application defaults.
 
 The initial HTML port passed the production build and 25 frontend tests. Its browser checks confirmed matching RPM marker coordinates and speed arc geometry, working telemetry/unit/gear updates, and no page overflow at 1920 × 720, 2550 × 1212, 1280 × 480, 800 × 480 and 390 × 844. The subsequent icon and S+ badge changes were checked with production builds and inspected in Chrome; the preview above includes those changes. Screenshots use reduced motion.
+
+## Instrument layout check
+
+The active dashboard fits the bezel stroke inside the 1920 × 720 canvas.
+The RPM scale ends before the speedometer so the marker remains visible at
+9,000 rpm. Three-digit speeds use smaller type inside the center ring.
+The selector uses equally spaced letters and highlights only a reported position.
+
+Compare the [previous layout](../images/cluster-before.png) and
+[updated layout](../images/cluster-after.png) at 9,000 rpm, or
+[watch the simulated replay](../images/cluster.mp4). The replay steps through
+unavailable, zero, rising RPM, stale and recovered data. The wait for expiry
+is shortened in the recording.

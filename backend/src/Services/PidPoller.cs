@@ -31,6 +31,7 @@ namespace ObdDashboard.Services
         private readonly Queue<ObdPid> _optional;
         private readonly Dictionary<ObdPid, (byte[] Data, long Time)> _cached = new();
         private readonly TimeProvider _clock;
+        private readonly int _optionalIntervalMs;
         private long _lastOptional;
         private int _timeouts;
 
@@ -40,19 +41,36 @@ namespace ObdDashboard.Services
         {
             _query = query;
             _clock = clock;
-            var mask = PidResponse.SupportedPids(Request("0100"));
-            // A missing bitmap is unknown. Still require a valid reply for every reading.
-            var enabled = ObdPidConfiguration.GetEnabledPids()
-                .Where(pid => !mask.HasValue || IsSupported(pid, mask.Value)).ToArray();
+            var enabled = DiscoverPids().ToArray();
             _fast = enabled.Where(pid => pid.Name is "RPM" or "Speed").ToArray();
             _optional = new Queue<ObdPid>(enabled.Except(_fast));
+            // Reduce the cooldown as the queue grows so four readings can
+            // tolerate serial overhead within the three-second cache lifetime.
+            _optionalIntervalMs = 1000 / Math.Max(2, _optional.Count);
             _lastOptional = _clock.GetTimestamp();
         }
 
-        private static bool IsSupported(ObdPid pid, uint mask)
+        private IEnumerable<ObdPid> DiscoverPids()
         {
-            int number = Convert.ToInt32(pid.Command[2..], 16);
-            return number is >= 1 and <= 32 && (mask & (1u << (32 - number))) != 0;
+            var configured = ObdPidConfiguration.GetEnabledPids()
+                .Select(pid => (Pid: pid, Number: Convert.ToInt32(pid.Command[2..], 16))).ToArray();
+            int highest = configured.Max(entry => (int?)entry.Number) ?? 0;
+            for (int block = 0; block < highest; block += 32)
+            {
+                var mask = PidResponse.SupportedPids(Request($"01{block:X2}"), block);
+                // Preserve the base PID fallback for adapters without discovery.
+                // Extended readings require explicit support in their own block.
+                if (mask == null && block != 0) yield break;
+                foreach (var (pid, number) in configured)
+                {
+                    int offset = number - block;
+                    if (offset is < 1 or > 32) continue;
+                    if (!mask.HasValue || (mask.Value & (1u << (32 - offset))) != 0)
+                        yield return pid;
+                }
+                // The lowest bit advertises the next support bitmap.
+                if ((mask.GetValueOrDefault() & 1) == 0) yield break;
+            }
         }
 
         private string Request(string command)
@@ -75,7 +93,7 @@ namespace ObdDashboard.Services
             // The first frame is fast-only. Rotate at most one optional request
             // before fresh fast data, with a cooldown even when that request times out.
             if (_optional.Count > 0 &&
-                (_fast.Length == 0 || _clock.GetElapsedTime(_lastOptional).TotalMilliseconds >= 500))
+                (_fast.Length == 0 || _clock.GetElapsedTime(_lastOptional).TotalMilliseconds >= _optionalIntervalMs))
             {
                 var pid = _optional.Dequeue();
                 _optional.Enqueue(pid);
