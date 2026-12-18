@@ -102,3 +102,5 @@ switch just one to km/h. Confirm both report **Simulated**. Run
 `docker compose stop obd_emulator` and check that values clear in both tabs.
 Run `docker compose start obd_emulator` and verify newer timestamps, matching
 RPM and independent speed units return without reloading either tab.
+
+Try the [dashboard scenario replay](emulator-scenarios.md) for simulated selector changes, warning boundaries, missing signals and interruption recovery.

@@ -31,3 +31,6 @@ obj/
 # Pi deployment settings and TLS material
 /.env
 /ssl/
+
+/frontend/build/
+__pycache__/
