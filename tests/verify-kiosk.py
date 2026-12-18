@@ -18,11 +18,25 @@ class KioskTest(unittest.TestCase):
             self.assertEqual(kiosk.arguments((sep.join(args) + "\0").encode()), args)
 
     def test_select_desktop(self):
-        local = f"User={os.getuid()}\nActive=yes\nRemote=no\nType=wayland"
+        local = f"User={os.getuid()}\nActive=yes\nRemote=no\nType=wayland\nSeat=seat0"
         values = ["1 2 3 4 5", local.replace("wayland", "tty"), local.replace("no", "yes"),
                   local.replace("yes", "no"), local.replace(f"User={os.getuid()}", "User=99999"), local]
         with patch.object(kiosk, "output", side_effect=values):
             self.assertEqual([s["Type"] for s in kiosk.desktops()], ["wayland"])
+
+    def test_physical_desktop_with_xrdp(self):
+        local = f"User={os.getuid()}\nRemote=no\nType=x11\n"
+        values = ["c1 1", local + "Active=yes\nService=xrdp-sesman\nDisplay=:10",
+                  local + "Active=no\nSeat=seat0\nService=lightdm-autologin\nDisplay=:0"]
+        with patch.object(kiosk, "output", side_effect=values):
+            self.assertEqual([s["Display"] for s in kiosk.desktops()], [":0"])
+
+    def test_x11_window(self):
+        props = '_NET_WM_PID(CARDINAL) = 128\n_NET_WM_NAME = "OBD2 Dashboard"\n_NET_WM_STATE_FULLSCREEN'
+        with patch.object(kiosk.shutil, "which", return_value="xprop"):
+            for owner, expected in [(128, True), (12, False)]:
+                with patch.object(kiosk, "output", side_effect=["0x01", props]):
+                    self.assertEqual(kiosk.x11_window(":0", owner), expected)
 
     def test_display(self):
         with tempfile.TemporaryDirectory() as root, socket.socket(socket.AF_UNIX) as sock:
