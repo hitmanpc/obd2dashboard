@@ -1,0 +1,38 @@
+name: Verify Pi desktop login once for issue 36
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: raspberry-pi-main
+  cancel-in-progress: false
+
+jobs:
+  desktop:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.run_attempt == '1'
+    runs-on: [self-hosted, Linux, ARM64]
+    timeout-minutes: 4
+    steps:
+      - name: Restart LightDM once on the target Pi
+        run: |
+          set -eu
+          test "$(hostname -s)" = donpi
+          test "$(id -un)" = don
+          test -f "$HOME/.config/autostart/obd2dashboard.desktop"
+          cd "$HOME/Documents/obd2dashboard"
+          test -f verify-kiosk.py
+          systemctl is-active lightdm.service
+          systemctl show lightdm.service -p ActiveEnterTimestamp
+          mkdir "$HOME/.local/state/obd2dashboard/lightdm-check-36-once"
+          sudo -n /usr/bin/systemctl restart lightdm.service
+          systemctl show lightdm.service -p ActiveEnterTimestamp
+      - name: Check automatic kiosk launch without starting a browser
+        run: |
+          cd "$HOME/Documents/obd2dashboard"
+          sleep 25
+          for connector in /sys/class/drm/card*-*/status; do
+            if [[ -r "$connector" ]]; then echo "$connector $(cat "$connector")"; fi
+          done
+          python3 -u verify-kiosk.py verify
