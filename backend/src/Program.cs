@@ -3,49 +3,12 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
 using System;
-using System.IO.Ports;
 using ObdDashboard.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 var app = builder.Build();
 
-// Shared OBD service and serial port
-var obdService = new ObdService();
-SerialPort serialPort = null;
-bool isInitialized = false;
-object initializationLock = new object();
-
-async Task InitializeObdConnection()
-{
-    if (isInitialized) return;
-    
-    // Use a semaphore to ensure thread safety
-    await Task.Run(() =>
-    {
-        lock (initializationLock)
-        {
-            if (isInitialized) return;
-            
-            Console.WriteLine("Initializing OBD connection...");
-            var portName = Environment.GetEnvironmentVariable("OBD_PORT") ?? "/virtual/usb1";
-            
-            if (!obdService.TryConnect(portName, out var serial))
-            {
-                throw new Exception("Failed to connect to ELM327");
-            }
-            
-            if (!obdService.InitElm(serial))
-            {
-                serial.Close();
-                throw new Exception("Failed to initialize ELM327");
-            }
-            
-            serialPort = serial;
-            isInitialized = true;
-            Console.WriteLine("OBD connection initialized successfully");
-        }
-    });
-}
+await using var obdService = new ObdService();
 
 // Report HTTP readiness even when no vehicle is connected.
 app.MapGet("/health", () => new { status = "ok" });
@@ -61,8 +24,6 @@ app.Map("/ws", async context =>
 
     try
     {
-        await InitializeObdConnection();
-        
         using var webSocket = await context.WebSockets.AcceptWebSocketAsync();
         Console.WriteLine("WebSocket connection established");
 
@@ -72,13 +33,13 @@ app.Map("/ws", async context =>
         WebSocketCloseStatus closeStatus;
         try
         {
-            while (!commands.IsCompleted && serialPort?.IsOpen == true)
+            while (!commands.IsCompleted)
             {
-                var data = obdService.QueryLiveData(serialPort, client.SpeedUnit);
-                if (commands.IsCompleted) break;
+                var poll = obdService.QueryLiveData();
+                if (await Task.WhenAny(commands, poll) == commands) break;
 
+                var data = (await poll).ToJson(client.SpeedUnit, obdService.Source);
                 await client.Send(data, session.Token);
-                await Task.WhenAny(commands, Task.Delay(500, session.Token));
             }
         }
         finally
@@ -102,14 +63,4 @@ app.Map("/ws", async context =>
     }
 });
 
-// Cleanup on application shutdown
-app.Lifetime.ApplicationStopping.Register(() =>
-{
-    if (serialPort?.IsOpen == true)
-    {
-        serialPort.Close();
-        Console.WriteLine("Serial port closed on application shutdown");
-    }
-});
-
-app.Run(builder.Configuration["urls"] ?? "http://0.0.0.0:8000");
+await app.RunAsync(builder.Configuration["urls"] ?? "http://0.0.0.0:8000");

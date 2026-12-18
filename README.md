@@ -13,7 +13,7 @@
 
 - 📊 Real-time vehicle diagnostics via WebSocket
 - 🎨 Mustang-themed interactive dashboard with custom gauges
-- 🏎️ RPM gauge, speedometer, coolant temperature, and gear indicator
+- 🏎️ RPM, speed and coolant gauges with explicit missing readings
 - Switch between MPH and KM/H with the dashboard button. Each WebSocket connection starts in mph.
 - 🔌 Direct ELM327 OBD2 adapter support
 - 🐳 Docker containerized deployment
@@ -189,7 +189,7 @@ Open your browser and navigate to:
 http://localhost:3000
 ```
 
-You should see the Mustang-themed dashboard:
+The design preview shows simulated readings. The dashboard displays a dash for each unavailable instrument. See [gauge sources and units](docs/telemetry.md).
 
 ![Mustang Dashboard](/docs/design/dashboard-preview.png)
 
@@ -204,7 +204,8 @@ You should see the Mustang-themed dashboard:
 - [`backend/appsettings.json`](backend/appsettings.json) - Application configuration
 
 **Environment Variables:**
-- `OBD_PORT` - Serial port for OBD2 adapter (default: `/virtual/usb1`)
+- `OBD_PORT` selects the serial port. The default is `/virtual/usb1`.
+- `OBD_SOURCE` overrides the source label. Set it to `simulated` when using an emulator on a custom port. The default is `simulated` on `/virtual/usb1` and `live` elsewhere.
 
 ### Frontend Configuration
 

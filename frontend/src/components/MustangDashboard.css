@@ -97,3 +97,29 @@
   .mustang-dashboard .boot,
   .mustang-dashboard .boot-delay { animation: none; }
 }
+
+.telemetry-status {
+  position: absolute;
+  top: clamp(6px, 2vh, 20px);
+  left: clamp(8px, 2vw, 32px);
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: .55em;
+  color: #ffd48a;
+  font-size: clamp(12px, 1.2vw, 20px);
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+
+.telemetry-status::before {
+  content: "";
+  width: .55em;
+  height: .55em;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.telemetry-status[data-state="Live"] { color: #80efbe; }
+.telemetry-status[data-state="Simulated"] { color: #78caff; }

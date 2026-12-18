@@ -95,14 +95,14 @@ export const SpeedTicks = React.memo(function SpeedTicks({ maxSpeed }: { maxSpee
 
 interface SmallGaugeScaleProps {
   cx: number;
-  value: number;
+  value?: number;
   min: number;
   max: number;
   blueBand: string;
 }
 
 export function SmallGaugeScale({ cx, value, min, max, blueBand }: SmallGaugeScaleProps) {
-  const fraction = clamp((value - min) / (max - min));
+  const fraction = clamp(((value ?? min) - min) / (max - min));
   return (
     <>
       <path d={arcPath(cx, 397, 65, 135, 405)} fill="none" stroke="#1c2730" strokeWidth="18" />
