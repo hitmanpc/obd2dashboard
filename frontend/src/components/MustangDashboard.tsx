@@ -49,7 +49,17 @@ const MustangDashboard: React.FC<Props> = ({ data, speedUnit, isStale }) => {
   const rangeToEmpty = reading(data.RangeToEmpty);
   const coolantPercent = clamp(((coolantTemp ?? 100) - 100) / 160) * 100;
   const sportPlus = data.DriveMode === 'S+';
-  const hasReadings = sportPlus || [rpm, speed, gear, gearSelector, transTemp, oilPressure, engineTemp,
+  // Fixture thresholds only. Never infer a vehicle warning from these values.
+  const alerts: string[] = [];
+  if (!isStale && data.Source === 'simulated') {
+    if (coolantCelsius !== undefined && coolantCelsius >= 110) alerts.push('High coolant temperature');
+    if (fuelLevel !== undefined && fuelLevel <= 10) alerts.push('Low fuel');
+    if (typeof data.DiagnosticCode === 'string' && /^[PCBU][0-3][0-9A-F]{3}$/.test(data.DiagnosticCode)
+        && data.DiagnosticCode !== 'P0000') {
+      alerts.push(`DTC ${data.DiagnosticCode}`);
+    }
+  }
+  const hasReadings = alerts.length > 0 || sportPlus || [rpm, speed, gear, gearSelector, transTemp, oilPressure, engineTemp,
     coolantTemp, odometer, fuelLevel, moduleVoltage, rangeToEmpty].some(value => value !== undefined);
   const status = isStale ? 'Stale' : !hasReadings ? 'Unavailable'
     : data.Source === 'simulated' ? 'Simulated' : data.Source === 'live' ? 'Live' : 'Source unknown';
@@ -86,6 +96,9 @@ const MustangDashboard: React.FC<Props> = ({ data, speedUnit, isStale }) => {
   return (
     <div className="mustang-dashboard" style={styles}>
     <div role="status" className="telemetry-status" data-state={status}>{status}</div>
+    {alerts.length > 0 && <div role="alert" className="simulation-alert">
+      Simulated · {alerts.join(' · ')}
+    </div>}
     <svg id={id("dashboard")} viewBox="0 0 1920 720" preserveAspectRatio="xMidYMid meet"
          role="img" aria-labelledby={id("dashTitle")} aria-describedby={id("dashDesc")}>
       <title id={id("dashTitle")}>Mustang digital dashboard</title>

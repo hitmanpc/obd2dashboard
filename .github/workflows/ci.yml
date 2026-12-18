@@ -29,7 +29,9 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/telemetry"
           "$RUNNER_TEMP/telemetry/bin/pip" install websockets==15.0.1
-          "$RUNNER_TEMP/telemetry/bin/python" ../tests/telemetry.py
+          "$RUNNER_TEMP/telemetry/bin/python" tests/telemetry.py
+          "$RUNNER_TEMP/telemetry/bin/python" -m unittest discover -s tests -p test_replay.py
+        working-directory: .
 
   frontend:
     name: Frontend (React + TypeScript)

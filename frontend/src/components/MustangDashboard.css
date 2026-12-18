@@ -40,7 +40,7 @@
 }
 
 .mustang-dashboard .label {
-  fill: #c6cbd0;
+  fill: #dae2ea;
   font-size: 20px;
   font-weight: 400;
   letter-spacing: 1px;
@@ -73,7 +73,8 @@
 }
 
 .mustang-dashboard .drive-text {
-  fill: #ec1a11;
+  fill: #ff6057;
+  text-decoration: underline;
 }
 
 .mustang-dashboard .blue-glow {
@@ -81,16 +82,16 @@
 }
 
 .mustang-dashboard .boot {
-  animation: clusterBoot 1s cubic-bezier(.2,.75,.25,1) both;
+  animation: clusterBoot .35s cubic-bezier(.2,.75,.25,1) both;
 }
 
 .mustang-dashboard .boot-delay {
-  animation: clusterBoot 1.2s .18s cubic-bezier(.2,.75,.25,1) both;
+  animation: clusterBoot .4s .05s cubic-bezier(.2,.75,.25,1) both;
 }
 
 @keyframes clusterBoot {
-  from { opacity: 0; transform: scale(.992); }
-  to { opacity: 1; transform: scale(1); }
+  from { opacity: .45; }
+  to { opacity: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -123,3 +124,27 @@
 
 .telemetry-status[data-state="Live"] { color: #80efbe; }
 .telemetry-status[data-state="Simulated"] { color: #78caff; }
+
+.simulation-alert {
+  position: absolute;
+  top: clamp(6px, 2vh, 20px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 60%;
+  padding: .4em .8em;
+  text-align: center;
+  color: #161006;
+  background: #ffd48a;
+  border-radius: .4em;
+  font-size: clamp(14px, 1.45vw, 32px);
+  font-weight: 700;
+}
+
+@media (max-width: 780px) {
+  .simulation-alert {
+    top: auto;
+    bottom: 2vh;
+    max-width: 90%;
+  }
+}
