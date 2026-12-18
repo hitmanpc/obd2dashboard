@@ -55,7 +55,7 @@ namespace ObdDashboard.Services
             return _atCommandManager.InitializeElm327(serial);
         }
 
-        public string QueryLiveData(SerialPort serial, string speedUnit = "km/h")
+        public string QueryLiveData(SerialPort serial, string speedUnit)
         {
             var results = new Dictionary<string, string>
             {
@@ -79,7 +79,7 @@ namespace ObdDashboard.Services
 
             return JsonSerializer.Serialize(results, new JsonSerializerOptions { WriteIndented = true });
         }
-        private string ParseObdResponse(string response, ObdPid pidConfig, string speedUnit = "km/h")
+        private string ParseObdResponse(string response, ObdPid pidConfig, string speedUnit)
         {
             try
             {

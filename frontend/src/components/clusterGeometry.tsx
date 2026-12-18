@@ -73,10 +73,11 @@ export function useTachometer(ratio: number) {
   return { pathRef, ticks, marker };
 }
 
-export const SpeedTicks = React.memo(function SpeedTicks() {
-  return <>{Array.from({ length: 81 }, (_, index) => {
-    const value = index * 2;
-    const angle = 135 + value / 160 * 270;
+export const SpeedTicks = React.memo(function SpeedTicks({ maxSpeed }: { maxSpeed: number }) {
+  const step = maxSpeed > 160 ? 5 : 2;
+  return <>{Array.from({ length: maxSpeed / step + 1 }, (_, index) => {
+    const value = index * step;
+    const angle = 135 + value / maxSpeed * 270;
     const major = value % 20 === 0;
     const medium = value % 10 === 0;
     const outer = polar(1480, 360, 214, angle);
@@ -86,7 +87,7 @@ export const SpeedTicks = React.memo(function SpeedTicks() {
       <g key={value}>
         <line x1={inner.x} y1={inner.y} x2={outer.x} y2={outer.y}
           className={`tick ${major ? '' : 'minor'}`} strokeWidth={major ? 3 : medium ? 2 : 1.4} />
-        {major && <text x={label.x} y={label.y + 10} textAnchor="middle" fontSize="34" fill="#cbd0d4">{value}</text>}
+        {major && <text x={label.x} y={label.y + 10} textAnchor="middle" fontSize={maxSpeed > 160 ? 26 : 34} fill="#cbd0d4">{value}</text>}
       </g>
     );
   })}</>;

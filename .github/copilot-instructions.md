@@ -37,7 +37,7 @@ Every message from the backend to the frontend is a JSON object. All PID values 
 | `Throttle` | When enabled | `"45.1"` | |
 | `CoolantTemp` | When enabled | `"90"` | Frontend also accepts `'Coolant Temp'` (legacy key) |
 
-Enabled PIDs are controlled via `IsEnabled` in `backend/src/Configuration/ObdPidConfiguration.cs`. Backend never reads WebSocket messages from the client (send-only).
+Enabled PIDs are controlled via `IsEnabled` in `backend/src/Configuration/ObdPidConfiguration.cs`. Each connection starts in mph. Send the text command `toggle_speed_unit` to switch between mph and km/h. The backend converts the raw km/h value and returns the corresponding `Speed` and `SpeedUnit` together.
 
 ## Coding Conventions
 
@@ -159,5 +159,4 @@ Set via `OBD_PORT` environment variable; see `docker-compose.yml`.
 ### Known Incomplete Features
 
 Do not build on these without first implementing the missing half:
-- **Speed unit toggle**: Frontend sends `'toggle_speed_unit'` string over WebSocket, but backend never reads from the socket — it is send-only. The unit is sent with each telemetry message.
 - **Health endpoint**: `docker-compose.prod.yml` references `/health` but no such endpoint exists in `Program.cs`.

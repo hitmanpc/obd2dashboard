@@ -37,7 +37,8 @@ const MustangDashboard: React.FC<Props> = ({ data, speedUnit }) => {
   const speedUnitName = speedUnit === 'mph' ? 'miles per hour' : 'kilometers per hour';
   const rpmRatio = clamp(rpm / 9000);
   const tach = useTachometer(rpmRatio);
-  const speedAngle = 135 + 270 * clamp(speed / 160);
+  const maxSpeed = speedUnit === 'mph' ? 160 : 260;
+  const speedAngle = 135 + 270 * clamp(speed / maxSpeed);
   const speedInner = polar(1480, 360, 181, speedAngle);
   const speedOuter = polar(1480, 360, 229, speedAngle);
   const summary = `${Math.round(speed)} ${speedUnitName}, ${Math.round(rpm)} RPM, gear ${gear}. Transmission temperature, oil pressure, engine temperature, odometer, range, coolant and fuel.`;
@@ -219,7 +220,7 @@ const MustangDashboard: React.FC<Props> = ({ data, speedUnit }) => {
         <circle cx="1480" cy="360" r="224" fill="#020405" stroke="#93a7b5" strokeWidth="1.4"/>
         <circle cx="1480" cy="360" r="205" fill="none" stroke="#1a242c" strokeWidth="47"/>
         <path id={id("speedArc")} d={arcPath(1480, 360, 205, 135, speedAngle)} fill="none" stroke={url("blueBand")} strokeWidth="47" className="blue-glow"/>
-        <g id={id("speedTicks")}><SpeedTicks /></g>
+        <g id={id("speedTicks")}><SpeedTicks maxSpeed={maxSpeed} /></g>
         <line id={id("speedMarker")} x1={speedInner.x} y1={speedInner.y} x2={speedOuter.x} y2={speedOuter.y} stroke="#e8fbff" strokeWidth="5" strokeLinecap="square"
               filter={url("blueGlow")}/>
         <circle cx="1480" cy="360" r="132" fill="#020405" stroke="#7c8790" strokeWidth="2.5"/>

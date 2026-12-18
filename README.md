@@ -14,6 +14,7 @@
 - 📊 Real-time vehicle diagnostics via WebSocket
 - 🎨 Mustang-themed interactive dashboard with custom gauges
 - 🏎️ RPM gauge, speedometer, coolant temperature, and gear indicator
+- Switch between MPH and KM/H with the dashboard button. Each WebSocket connection starts in mph.
 - 🔌 Direct ELM327 OBD2 adapter support
 - 🐳 Docker containerized deployment
 - 📱 Raspberry Pi deployment support
