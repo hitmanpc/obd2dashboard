@@ -100,3 +100,7 @@ the unit without changing it. Older launchers may report it unavailable.
 After a successful kiosk check, the workflow checks the deployed checkout
 and samples CPU and memory for the dashboard containers. Repeat after the
 system has settled to distinguish startup from steady operation.
+
+If Docker reports `0B / 0B`, the verifier also sums resident memory (RSS)
+for each container's processes in KiB. This estimate can count shared pages
+more than once and differs from Docker's container memory accounting.
