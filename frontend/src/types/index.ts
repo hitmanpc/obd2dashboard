@@ -24,6 +24,7 @@ export type SpeedUnit = 'km/h' | 'mph';
 
 export interface WebSocketHookReturn {
   data: ObdData;
+  isConnected: boolean;
   speedUnit: SpeedUnit;
   toggleSpeedUnit: () => void;
 }

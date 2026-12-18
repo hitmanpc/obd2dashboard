@@ -1,4 +1,5 @@
 using System.Net.WebSockets;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
 using System;
@@ -63,20 +64,30 @@ app.Map("/ws", async context =>
         using var webSocket = await context.WebSockets.AcceptWebSocketAsync();
         Console.WriteLine("WebSocket connection established");
 
-        while (webSocket.State == WebSocketState.Open && serialPort?.IsOpen == true)
+        using var session = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+        var client = new WebSocketService(webSocket);
+        var commands = client.ReceiveCommands(session.Token);
+        WebSocketCloseStatus closeStatus;
+        try
         {
-            try
+            while (!commands.IsCompleted && serialPort?.IsOpen == true)
             {
-                var data = obdService.QueryLiveData(serialPort);
-                await WebSocketService.Send(webSocket, data);
+                var data = obdService.QueryLiveData(serialPort, client.SpeedUnit);
+                if (commands.IsCompleted) break;
+
+                await client.Send(data, session.Token);
+                await Task.WhenAny(commands, Task.Delay(500, session.Token));
             }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"Error querying data: {ex.Message}");
-                await WebSocketService.Send(webSocket, $"Error: {ex.Message}");
-                break;
-            }
-            await Task.Delay(500);
+        }
+        finally
+        {
+            session.Cancel();
+            closeStatus = await commands;
+        }
+
+        if (webSocket.State is WebSocketState.Open or WebSocketState.CloseReceived)
+        {
+            await webSocket.CloseOutputAsync(closeStatus, null, context.RequestAborted);
         }
     }
     catch (Exception ex)

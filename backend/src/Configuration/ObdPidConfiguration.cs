@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 namespace ObdDashboard.Configuration
@@ -103,8 +104,8 @@ namespace ObdDashboard.Configuration
             if (data.Length < 1) return "0";
             if (speedUnit == "mph")
             {
-                double mph = Math.Round(data[0] * 0.621371, 1);
-                return mph.ToString();
+                double mph = Math.Round(data[0] / 1.609344, 1);
+                return mph.ToString(CultureInfo.InvariantCulture);
             }
             return data[0].ToString();
         }

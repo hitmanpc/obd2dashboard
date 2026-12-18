@@ -1,21 +1,21 @@
 import React from 'react';
 import { ControlPanelProps } from '../types';
 
-const ControlPanel: React.FC<ControlPanelProps> = ({ 
-  speedUnit, 
-  onToggleSpeedUnit, 
-  isConnected 
-}) => {
-  return (
-    <div className="controls-section">
-      <div className="speed-toggle" onClick={onToggleSpeedUnit}>
-        SPEED UNIT: {speedUnit}
-      </div>
-      <div className="system-status">
-        SYSTEM: {isConnected ? "ONLINE" : "INITIALIZING"}
-      </div>
-    </div>
-  );
-};
+const ControlPanel: React.FC<ControlPanelProps> = ({
+  speedUnit,
+  onToggleSpeedUnit,
+  isConnected,
+}) => (
+  <button
+    type="button"
+    className="speed-toggle"
+    aria-label={`Switch speed to ${speedUnit === 'mph' ? 'km/h' : 'mph'}`}
+    disabled={!isConnected}
+    onClick={onToggleSpeedUnit}
+  >
+    <span className={speedUnit === 'mph' ? 'active' : ''}>MPH</span>
+    <span className={speedUnit === 'km/h' ? 'active' : ''}>KM/H</span>
+  </button>
+);
 
 export default ControlPanel;
