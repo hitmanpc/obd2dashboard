@@ -24,6 +24,13 @@ jobs:
       - name: Build and run backend tests
         run: dotnet test ../obd2dashboard.sln --configuration Release --verbosity normal
 
+      - name: Check telemetry and serial recovery on a virtual ELM327
+        timeout-minutes: 2
+        run: |
+          python3 -m venv "$RUNNER_TEMP/telemetry"
+          "$RUNNER_TEMP/telemetry/bin/pip" install websockets==15.0.1
+          "$RUNNER_TEMP/telemetry/bin/python" ../tests/telemetry.py
+
   frontend:
     name: Frontend (React + TypeScript)
     runs-on: ubuntu-latest

@@ -120,3 +120,49 @@ test('replayed or invalid frames cannot prevent expiry, and a new sample restore
   expect(screen.getByRole('status')).toHaveTextContent('Live');
   expect(screen.getByLabelText('Speed 16 kilometers per hour')).toBeInTheDocument();
 });
+
+test('shows coolant, ECU voltage and fuel values and clears all three when stale', () => {
+  render(<App />);
+  act(() => socket.onopen?.());
+  const base = { SpeedUnit: 'mph', Source: 'simulated' };
+  socket.frame({ ...base, FuelLevel: '0', CoolantTemp: '-40', ModuleVoltage: '0' });
+  expect(screen.getByText('0%')).toBeInTheDocument();
+  expect(screen.getByText('-40°F')).toBeInTheDocument();
+  expect(screen.getByText('0.00 V')).toBeInTheDocument();
+
+  socket.frame({ ...base, FuelLevel: '52.5', CoolantTemp: '120', ModuleVoltage: '13.824' });
+  expect(screen.getByText('53%')).toBeInTheDocument();
+  expect(screen.getByText('248°F')).toBeInTheDocument();
+  expect(screen.getByText('13.82 V')).toBeInTheDocument();
+  expect(screen.getByRole('img')).toHaveAccessibleDescription(/ECU voltage 13.82 V/);
+
+  act(() => { jest.advanceTimersByTime(3000); });
+  expect(screen.getByRole('status')).toHaveTextContent('Stale');
+  expect(screen.getByRole('img')).toHaveAccessibleDescription(/coolant unavailable, ECU voltage unavailable, fuel unavailable/);
+  expect(screen.queryByText(/13.82 V|53%|248°F/)).not.toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+  socket.frame({ ...base, FuelLevel: '100', ModuleVoltage: 'NO DATA' });
+  expect(screen.getByText('100%')).toBeInTheDocument();
+  expect(screen.getByRole('img')).toHaveAccessibleDescription(/ECU voltage unavailable/);
+  expect(screen.queryByText('0.00 V')).not.toBeInTheDocument();
+  socket.frame({ ...base, ModuleVoltage: '12.3' });
+  expect(screen.getByRole('status')).toHaveTextContent('Simulated');
+  expect(screen.getByText('12.30 V')).toBeInTheDocument();
+  expect(screen.getByLabelText('Fuel level unavailable')).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+test('keeps the 6R80 selector independent of gear changes and never infers Drive', () => {
+  render(<App />);
+  act(() => socket.onopen?.());
+  const base = { SpeedUnit: 'mph', Source: 'simulated' };
+  for (const [selector, gear] of [['P', 'P'], ['R', 'R'], ['N', 'N'], ['D', '1'], ['D', '4'], ['D', '6'], ['S', '3']]) {
+    socket.frame({ ...base, GearSelector: selector, Gear: gear });
+    expect(screen.getByLabelText('Transmission in ' + selector)).toBeInTheDocument();
+    expect(screen.getByLabelText('Selected gear ' + gear)).toBeInTheDocument();
+  }
+  socket.frame({ ...base, Gear: '4', DriveMode: 'D' });
+  expect(screen.getByLabelText('Transmission selector unavailable')).toBeInTheDocument();
+  expect(screen.getByLabelText('Selected gear 4')).toBeInTheDocument();
+});

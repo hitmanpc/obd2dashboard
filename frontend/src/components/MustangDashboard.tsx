@@ -44,11 +44,13 @@ const MustangDashboard: React.FC<Props> = ({ data, speedUnit, isStale }) => {
   const coolantTemp = coolantCelsius === undefined ? undefined : coolantCelsius * 9 / 5 + 32;
   const odometer = reading(data.Odometer);
   const fuelLevel = reading(data.FuelLevel, 0, 100);
+  const moduleVoltage = reading(data.ModuleVoltage, 0, 65.535);
+  const voltageText = moduleVoltage === undefined ? '—' : moduleVoltage.toFixed(2) + ' V';
   const rangeToEmpty = reading(data.RangeToEmpty);
   const coolantPercent = clamp(((coolantTemp ?? 100) - 100) / 160) * 100;
   const sportPlus = data.DriveMode === 'S+';
   const hasReadings = sportPlus || [rpm, speed, gear, gearSelector, transTemp, oilPressure, engineTemp,
-    coolantTemp, odometer, fuelLevel, rangeToEmpty].some(value => value !== undefined);
+    coolantTemp, odometer, fuelLevel, moduleVoltage, rangeToEmpty].some(value => value !== undefined);
   const status = isStale ? 'Stale' : !hasReadings ? 'Unavailable'
     : data.Source === 'simulated' ? 'Simulated' : data.Source === 'live' ? 'Live' : 'Source unknown';
   const distanceUnit = speedUnit === 'mph' ? 'mi' : 'km';
@@ -70,6 +72,7 @@ const MustangDashboard: React.FC<Props> = ({ data, speedUnit, isStale }) => {
     `odometer ${odometer === undefined ? 'unavailable' : odometer.toFixed(1) + ' ' + distanceUnit}`,
     `range ${describe(rangeToEmpty, distanceUnit)}`,
     `coolant ${describe(coolantTemp, 'degrees Fahrenheit')}`,
+    moduleVoltage === undefined ? 'ECU voltage unavailable' : `ECU voltage ${voltageText}`,
     `fuel ${describe(fuelLevel, 'percent')}`,
   ].join(', ');
   const styles = {
@@ -265,6 +268,11 @@ const MustangDashboard: React.FC<Props> = ({ data, speedUnit, isStale }) => {
       </g>
 
       <g className="boot-delay">
+        <g fontSize="24" textAnchor="middle">
+          <text x="415" y="565"><tspan className="label">COOLANT </tspan>{display(coolantTemp, '°F')}</text>
+          <text x="778" y="565"><tspan className="label">ECU </tspan>{voltageText}</text>
+          <text x="1085" y="565"><tspan className="label">FUEL </tspan>{display(fuelLevel, '%')}</text>
+        </g>
         <path d="M282 575 H1277" stroke="#11181e" strokeWidth="6"/>
         <path d="M285 578 H1277" stroke="#64717a" strokeOpacity=".52" strokeWidth="1"/>
 
