@@ -123,8 +123,13 @@ def main():
                 for frame in frames(ws):
                     if frame.get("RPM") == "1200":
                         assert requests[:3] == ["0100", "0120", "0140"], requests
+                        assert frame["SpeedUnit"] == "mph"
                         print("Recovered on the same WebSocket", frame)
                         break
+                for unit, expected in [("km%2Fh", "km/h"), ("invalid", "mph")]:
+                    with connect(url + "?unit=" + unit) as other:
+                        assert next(frames(other))["SpeedUnit"] == expected
+                assert next(frames(ws))["SpeedUnit"] == "mph"
 
 
 if __name__ == "__main__":

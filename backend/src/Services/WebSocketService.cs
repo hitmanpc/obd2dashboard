@@ -6,9 +6,9 @@ using System.Threading.Tasks;
 
 namespace ObdDashboard.Services
 {
-    public sealed class WebSocketService(WebSocket socket)
+    public sealed class WebSocketService(WebSocket socket, bool metric = false)
     {
-        private volatile string _speedUnit = "mph";
+        private volatile string _speedUnit = metric ? "km/h" : "mph";
         public string SpeedUnit => _speedUnit;
 
         public async Task<WebSocketCloseStatus> ReceiveCommands(CancellationToken cancellationToken)

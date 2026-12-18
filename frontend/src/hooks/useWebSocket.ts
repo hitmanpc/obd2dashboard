@@ -2,6 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { ObdData, SpeedUnit, WebSocketHookReturn } from '../types';
 
 const STALE_AFTER_MS = 3000;
+const UNIT_KEY = 'obd2dashboard.speedUnit';
+
+function readUnit(): SpeedUnit {
+  try {
+    return localStorage.getItem(UNIT_KEY) === 'km/h' ? 'km/h' : 'mph';
+  } catch {
+    return 'mph';
+  }
+}
 
 export function getWebSocketUrl(location: Pick<Location, 'href' | 'protocol'>, development: boolean): string {
   const url = new URL('/ws', location.href);
@@ -25,7 +34,8 @@ export const useWebSocket = (): WebSocketHookReturn => {
   };
 
   useEffect(() => {
-    const url = getWebSocketUrl(window.location, process.env.NODE_ENV === 'development');
+    const url = new URL(getWebSocketUrl(window.location, process.env.NODE_ENV === 'development'));
+    let preference = readUnit();
     let reconnectTimer: number | undefined;
     let expiryTimer: number | undefined;
 
@@ -36,7 +46,9 @@ export const useWebSocket = (): WebSocketHookReturn => {
     };
 
     const connect = () => {
-      const socket = new WebSocket(url);
+      if (preference === 'km/h') url.searchParams.set('unit', preference);
+      else url.searchParams.delete('unit');
+      const socket = new WebSocket(url.toString());
       let lastSample = -Infinity;
       ws.current = socket;
 
@@ -59,6 +71,15 @@ export const useWebSocket = (): WebSocketHookReturn => {
           lastSample = sampled;
         }
 
+        // Save only the unit confirmed by a valid server snapshot.
+        if (frame.SpeedUnit !== preference) {
+          preference = frame.SpeedUnit;
+          try {
+            localStorage.setItem(UNIT_KEY, preference);
+          } catch {
+            // Restricted browser storage still allows in-page reconnects.
+          }
+        }
         window.clearTimeout(expiryTimer);
         expiryTimer = window.setTimeout(expire, STALE_AFTER_MS);
         setIsStale(false);

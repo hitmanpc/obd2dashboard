@@ -28,7 +28,7 @@ app.Map("/ws", async context =>
         Console.WriteLine("WebSocket connection established");
 
         using var session = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
-        var client = new WebSocketService(webSocket);
+        var client = new WebSocketService(webSocket, context.Request.Query["unit"] == "km/h");
         var commands = client.ReceiveCommands(session.Token);
         WebSocketCloseStatus closeStatus;
         try

@@ -25,8 +25,30 @@ describe('WebSocket recovery', () => {
   });
 
   afterEach(() => {
+    jest.restoreAllMocks();
+    localStorage.clear();
     window.WebSocket = original;
     jest.useRealTimers();
+  });
+
+  test.each([true, false])('restores confirmed units with storage available = %s', available => {
+    if (!available) {
+      const denied = () => { throw new Error('Storage denied'); };
+      jest.spyOn(Storage.prototype, 'getItem').mockImplementation(denied);
+      jest.spyOn(Storage.prototype, 'setItem').mockImplementation(denied);
+    }
+    const { unmount } = renderHook(useWebSocket);
+    const first = createSocket.mock.results[0].value;
+    expect(createSocket.mock.calls[0][0]).toMatch(/\/ws$/);
+    act(() => {
+      first.onmessage(new MessageEvent('message', { data: JSON.stringify({ SpeedUnit: 'km/h' }) }));
+      first.onclose();
+      jest.advanceTimersByTime(3000);
+    });
+    expect(createSocket.mock.calls[1][0]).toMatch(/\/ws\?unit=km%2Fh$/);
+    unmount();
+    renderHook(useWebSocket);
+    expect(createSocket.mock.calls[2][0]).toBe(createSocket.mock.calls[available ? 1 : 0][0]);
   });
 
   test('receives telemetry after reconnect and cancels a pending retry on unmount', () => {
