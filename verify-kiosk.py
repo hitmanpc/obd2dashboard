@@ -33,7 +33,7 @@ def desktops():
         # XRDP can advertise Remote=no and Active=yes. It has no physical seat.
         if (info.get("User") == str(os.getuid()) and info.get("Seat") == "seat0"
                 and not info.get("Service", "").startswith("xrdp")
-                and (info.get("Active") == "yes" or info.get("Service") == "lightdm-autologin")
+                and info.get("Active") == "yes" and info.get("State") != "closing"
                 and info.get("Remote") == "no" and info.get("Type") in ("wayland", "x11")):
             yield info
 
@@ -69,7 +69,11 @@ def browser(pid, platform):
     while pid > 1:
         proc = Path("/proc") / str(pid)
         try:
-            if proc.stat().st_uid != os.getuid() or "chrom" not in (proc / "comm").read_text():
+            if proc.stat().st_uid != os.getuid():
+                break
+            # Chromium can name its helper NetworkService.
+            name = (proc / "comm").read_text().lower()
+            if "chrom" not in name and "network" not in name:
                 break
             args = arguments((proc / "cmdline").read_bytes())
             if all(arg in args for arg in ("--kiosk", URL, "--ozone-platform=" + platform,
@@ -191,8 +195,15 @@ def main(operation):
             if result.returncode:
                 raise SystemExit("Physical X11 display is not accessible to the desktop user.")
             print(result.stdout.strip())
-        if desktop["State"] == "closing":
-            raise SystemExit("LightDM login session is closing. No desktop launch attempted.")
+        if shutil.which("xprop"):
+            root = output("xprop", "-display", display, "-root", "_NET_ACTIVE_WINDOW")
+            active = re.search(r"0x[1-9a-fA-F][0-9a-fA-F]*", root)
+            if active:
+                props = output("xprop", "-display", display, "-id", active[0],
+                               "_NET_WM_NAME", "_NET_WM_STATE", "_NET_WM_PID")
+                if "OBD2 Dashboard" in props:
+                    print("Active X11 window is OBD2 Dashboard. Fullscreen:",
+                          "_NET_WM_STATE_FULLSCREEN" in props)
     if operation == "start":
         # Launch the actual XDG entry. A transient user service keeps the
         # desktop process independent of the runner's lifetime.
