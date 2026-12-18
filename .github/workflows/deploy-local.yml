@@ -14,6 +14,8 @@ on:
           - restore-tests
           - install-kiosk
           - kiosk-status
+          - start-kiosk
+          - verify-kiosk
           - uninstall-kiosk
   push:
     branches: [main]
@@ -49,27 +51,12 @@ jobs:
             deploy) bash ./deploy-pi.sh ;;
             inspect|migrate-emulator|restore-tests) bash ./migrate-pi.sh "$OPERATION" ;;
             install-kiosk) bash ./kiosk.sh install && bash ./kiosk.sh status ;;
-            kiosk-status) bash ./kiosk.sh status ;;
+            kiosk-status) python3 -u verify-kiosk.py status ;;
+            start-kiosk) python3 -u verify-kiosk.py start ;;
+            verify-kiosk) python3 -u verify-kiosk.py verify ;;
             uninstall-kiosk) bash ./kiosk.sh uninstall ;;
             *) exit 2 ;;
           esac
-      - name: Check desktop startup settings
-        if: always() && (inputs.operation == 'install-kiosk' || inputs.operation == 'kiosk-status')
-        run: |
-          systemctl get-default || true
-          session=$(loginctl show-user "$(id -u)" -p Display --value || true)
-          if [[ -n "$session" ]]; then
-            loginctl show-session "$session" -p Type -p Service -p Active -p Remote || true
-          else
-            echo "No graphical login session reported for the runner user."
-          fi
-          if command -v lightdm >/dev/null; then
-            if lightdm --show-config 2>/dev/null | grep -Eq "^[[:space:]A-Z]*autologin-user=$(id -un)[[:space:]]*$"; then
-              echo "LightDM lists the runner user for automatic login."
-            else
-              echo "Could not confirm LightDM automatic login for the runner user."
-            fi
-          fi
       - name: Verify the deployed revision and architecture
         if: steps.legacy.outputs.active != 'true' && (github.event_name == 'push' || inputs.operation == 'deploy' || inputs.operation == 'migrate-emulator')
         run: |

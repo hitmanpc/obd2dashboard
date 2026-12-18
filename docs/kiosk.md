@@ -24,6 +24,15 @@ dashboard in emulator and vehicle modes. It never chooses the data source.
    workflow on main also offers `install-kiosk`, `kiosk-status` and
    `uninstall-kiosk`. None of these operations redeploys the containers.
 
+   Choose `start-kiosk` to launch the installed desktop entry now in the
+   user's single active local Wayland or X11 session. It reuses an existing
+   supervisor. Choose `verify-kiosk` to check the running browser without
+   starting it, for example after the next boot. Both check the Chromium
+   profile, kiosk flag, platform, URL and sustained loopback traffic. The
+   check needs Python 3, iproute2, gio and the systemd user manager on
+   Raspberry Pi OS Bookworm. It does not change login settings. Check the
+   physical panel separately for fullscreen and blanking behavior.
+
 3. Log out and back in to start the kiosk. To test from a terminal inside
    an existing desktop session, run `bash kiosk.sh run`. The launcher waits
    for the local dashboard and restarts Chromium after it exits. The
