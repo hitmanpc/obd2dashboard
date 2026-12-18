@@ -20,7 +20,7 @@ echo "Starting OBD emulator..."
 cleanup
 
 # Start the OBD emulator as a daemon
-python -m elm -n 35000 --daemon
+python -m elm -n 35000 -i 0.0.0.0 --daemon
 
 # Wait for PID file to be created
 for i in {1..10}; do
@@ -41,7 +41,7 @@ while true; do
         else
             echo "OBD emulator process (PID: $EMULATOR_PID) died, restarting..."
             cleanup
-            python -m elm -n 35000 --daemon
+            python -m elm -n 35000 -i 0.0.0.0 --daemon
             sleep 2
             if [ -f "/var/run/ELM327_emulator.pid" ]; then
                 EMULATOR_PID=$(cat /var/run/ELM327_emulator.pid)
@@ -53,7 +53,7 @@ while true; do
     else
         echo "PID file missing, restarting emulator..."
         cleanup
-        python -m elm -n 35000 --daemon
+        python -m elm -n 35000 -i 0.0.0.0 --daemon
         sleep 2
     fi
     sleep 5

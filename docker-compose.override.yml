@@ -3,8 +3,6 @@ services:
   obd_emulator:
     build: ./emulator
     container_name: elm327Emulator
-    ports:
-      - "35000:35000"
 
   obd_backend:
     build:
