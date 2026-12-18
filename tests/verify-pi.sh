@@ -7,7 +7,7 @@ dpkg() {
     echo "${HOST_ARCH:-arm64}"
 }
 timeout() {
-    [[ $1 == 12 ]] || return 1
+    [[ $1 == 12 || $1 == 5 ]] || return 1
     shift
     "$@"
 }
@@ -24,6 +24,11 @@ docker() {
         'stats --no-stream --format '*)
             shift 4
             echo "Sampled $*"
+            echo "memory=${USAGE:-12MiB / 4GiB}"
+            ;;
+        'top '*' -eo pid,rss')
+            [[ $2 != react_frontend ]] || return 1
+            printf 'PID RSS\n12 450\n13 725\n'
             ;;
         *) return 1 ;;
     esac
@@ -39,6 +44,10 @@ export -f dpkg docker curl timeout
 bash verify-pi.sh
 grep -Fx 'Sampled obd_emulator obd_backend react_frontend' <<<"$(OBD_MODE=emulator bash verify-pi.sh)"
 grep -Fx 'Sampled obd_backend react_frontend' <<<"$(bash verify-pi.sh)"
+sample=$(USAGE='0B / 0B' OBD_MODE=emulator bash verify-pi.sh)
+grep -Fx 'obd_emulator summed process RSS=1175 KiB' <<<"$sample"
+grep -Fx 'obd_backend summed process RSS=1175 KiB' <<<"$sample"
+grep -Fx 'react_frontend process RSS unavailable.' <<<"$sample"
 HOST_ARCH=amd64 IMAGE_ARCH=amd64 bash verify-pi.sh --ci >/dev/null
 for fault in HOST_ARCH=amd64 IMAGE_ARCH=amd64 HEALTH=unhealthy BACKEND_REPLY=error FRONTEND_REPLY=error; do
     if env "$fault" bash verify-pi.sh >/dev/null 2>&1; then
