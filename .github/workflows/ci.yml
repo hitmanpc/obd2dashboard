@@ -74,7 +74,7 @@ jobs:
             .services.obd_backend.devices[0].source == "/dev/null" and
             .services.obd_backend.devices[0].target == .services.obd_backend.environment.OBD_PORT'
       - name: Build and start the production stack
-        run: bash deploy-pi.sh --local
+        run: docker compose -f docker-compose.prod.yml up --build --wait --wait-timeout 150
       - name: Check readiness, dashboard and WebSocket proxy
         run: |
           bash verify-pi.sh --ci
@@ -85,3 +85,17 @@ jobs:
       - name: Stop test containers
         if: always()
         run: docker compose -f docker-compose.prod.yml down
+
+  emulator:
+    name: Simulated dashboard and WebSocket readings
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy the permanent dashboard in emulator mode
+        run: |
+          echo OBD_MODE=emulator > .env
+          bash deploy-pi.sh --local
+      - name: Stop test containers
+        if: always()
+        run: docker compose -f docker-compose.emulator.yml down

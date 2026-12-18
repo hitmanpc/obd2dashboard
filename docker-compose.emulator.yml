@@ -1,0 +1,47 @@
+# Permanent Pi dashboard using a simulated adapter. No USB devices.
+services:
+  obd_emulator:
+    build: ./emulator
+    restart: unless-stopped
+
+  obd_backend:
+    ports:
+      - "127.0.0.1:8000:8000"
+    build:
+      context: ./backend
+      target: development
+    environment:
+      OBD_PORT: /virtual/usb1
+      OBD_SOURCE: simulated
+    depends_on:
+      - obd_emulator
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:8000/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  react_frontend:
+    build:
+      context: ./frontend
+      target: production
+    ports:
+      - "3000:3000"
+    depends_on:
+      obd_backend:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  # Only run when explicitly requested. No Node installation needed on the Pi.
+  check:
+    profiles: [check]
+    image: node:22-alpine
+    volumes:
+      - ./tests/check-telemetry.mjs:/check.mjs:ro
+    command: ["node", "/check.mjs", "simulated"]
