@@ -2,14 +2,53 @@ name: Deploy to Raspberry Pi (Self-Hosted)
 
 on:
   workflow_dispatch:
+    inputs:
+      operation:
+        description: Pi dashboard operation
+        type: choice
+        default: deploy
+        options:
+          - deploy
+          - inspect
+          - migrate-emulator
+          - restore-tests
   push:
     branches: [main]
+
+concurrency:
+  group: raspberry-pi-main
+  cancel-in-progress: false
 
 jobs:
   deploy-local:
     name: Deploy Locally on Pi
-    runs-on: self-hosted
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, Linux, ARM64]
     steps:
       - uses: actions/checkout@v4
-      - name: Update and verify production deployment
-        run: bash ./deploy-pi.sh
+        with:
+          persist-credentials: false
+      - name: Check for the existing test installation
+        id: legacy
+        if: github.event_name == 'push'
+        run: |
+          if [[ $(docker inspect --format '{{.State.Running}}' react_frontend_test 2>/dev/null) == true ]]; then
+            echo '::notice::Test dashboard still running. Use migrate-emulator to switch installations.'
+            echo 'active=true' >> "$GITHUB_OUTPUT"
+            bash ./migrate-pi.sh inspect
+          fi
+      - name: Manage the permanent dashboard
+        if: steps.legacy.outputs.active != 'true'
+        env:
+          OPERATION: ${{ inputs.operation || 'deploy' }}
+        run: |
+          case "$OPERATION" in
+            deploy) bash ./deploy-pi.sh ;;
+            inspect|migrate-emulator|restore-tests) bash ./migrate-pi.sh "$OPERATION" ;;
+            *) exit 2 ;;
+          esac
+      - name: Verify the deployed revision and architecture
+        if: steps.legacy.outputs.active != 'true' && inputs.operation != 'inspect' && inputs.operation != 'restore-tests'
+        run: |
+          cd "$HOME/Documents/obd2dashboard"
+          bash ./verify-pi.sh

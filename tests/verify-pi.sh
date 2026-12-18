@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+# Shell functions keep this test independent of the host architecture and Docker daemon.
+dpkg() {
+    [[ $1 == --print-architecture ]] || return 1
+    echo "${HOST_ARCH:-arm64}"
+}
+docker() {
+    case "$*" in
+        'compose -f docker-compose.prod.yml config --environment') echo "OBD_MODE=${OBD_MODE:-vehicle}" ;;
+        "compose -f docker-compose.${OBD_MODE:-prod}.yml ps -q "*) echo "${!#}" ;;
+        'compose version') echo "Compose test" ;;
+        'image inspect --format {{.Os}}/{{.Architecture}} sha256:test') echo "linux/${IMAGE_ARCH:-arm64}" ;;
+        'inspect --format {{.Image}} '*) echo sha256:test ;;
+        'inspect --format {{.State.Health.Status}} '*) echo "${HEALTH:-healthy}" ;;
+        'inspect --format Backend devices: {{json .HostConfig.Devices}} obd_backend') echo '[]' ;;
+        'inspect --format {{.Name}} '*) echo "$*" ;;
+        *) return 1 ;;
+    esac
+}
+curl() {
+    case "${!#}" in
+        */health) [[ -z ${BACKEND_REPLY:-} ]] && echo '{"status":"ok"}' || echo error ;;
+        *:3000/) [[ -z ${FRONTEND_REPLY:-} ]] && echo '<div id="root"></div>' || echo error ;;
+        *) return 1 ;;
+    esac
+}
+export -f dpkg docker curl
+bash verify-pi.sh
+OBD_MODE=emulator bash verify-pi.sh >/dev/null
+HOST_ARCH=amd64 IMAGE_ARCH=amd64 bash verify-pi.sh --ci >/dev/null
+for fault in HOST_ARCH=amd64 IMAGE_ARCH=amd64 HEALTH=unhealthy BACKEND_REPLY=error FRONTEND_REPLY=error; do
+    if env "$fault" bash verify-pi.sh >/dev/null 2>&1; then
+        echo "Unexpected success for $fault" >&2
+        exit 1
+    fi
+    echo "Detected $fault"
+done
