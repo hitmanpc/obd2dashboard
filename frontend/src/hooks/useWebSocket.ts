@@ -1,21 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { ObdData, SpeedUnit, WebSocketHookReturn } from '../types';
 
+export function getWebSocketUrl(location: Pick<Location, 'href' | 'protocol'>, development: boolean): string {
+  const url = new URL('/ws', location.href);
+  url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  // The React dev server uses its own /ws for hot reload. Production uses Nginx.
+  if (development) url.port = '8000';
+  return url.toString();
+}
+
 export const useWebSocket = (): WebSocketHookReturn => {
   const [data, setData] = useState<ObdData>({});
   const [speedUnit, setSpeedUnit] = useState<SpeedUnit>('km/h');
   const ws = useRef<WebSocket | null>(null);
-
-  const getWebSocketUrl = (): string => {
-    if (
-      window.location.hostname === 'localhost' ||
-      window.location.hostname === '127.0.0.1'
-    ) {
-      return 'ws://localhost:8000/ws';
-    } else {
-      return 'ws://obd_backend:8000/ws';
-    }
-  };
 
   const toggleSpeedUnit = (): void => {
     if (ws.current && ws.current.readyState === WebSocket.OPEN) {
@@ -27,41 +24,38 @@ export const useWebSocket = (): WebSocketHookReturn => {
   };
 
   useEffect(() => {
-    const wsUrl = getWebSocketUrl();
-    console.log('Connecting to WebSocket:', wsUrl);
-    ws.current = new WebSocket(wsUrl);
+    const url = getWebSocketUrl(window.location, process.env.NODE_ENV === 'development');
+    let retry: number | undefined;
 
-    ws.current.onopen = () => {
-      console.log('WebSocket opened!');
-    };
+    const connect = () => {
+      const socket = new WebSocket(url);
+      ws.current = socket;
 
-    ws.current.onmessage = (event: MessageEvent) => {
-      try {
-        const newData: ObdData = JSON.parse(event.data);
-        setData(newData);
-        if (newData.SpeedUnit) {
-          setSpeedUnit(newData.SpeedUnit as SpeedUnit);
+      socket.onmessage = (event: MessageEvent) => {
+        try {
+          const newData: ObdData = JSON.parse(event.data);
+          setData(newData);
+          if (newData.SpeedUnit === 'mph' || newData.SpeedUnit === 'km/h') {
+            setSpeedUnit(newData.SpeedUnit);
+          }
+        } catch (error) {
+          console.error('Failed to parse message:', error);
         }
-      } catch (e) {
-        console.error('Failed to parse message:', event.data);
-      }
+      };
+
+      socket.onclose = () => {
+        retry = window.setTimeout(connect, 3000);
+      };
     };
 
-    ws.current.onerror = (error: Event) => {
-      console.error('WebSocket connection error:', error);
-    };
-
-    ws.current.onclose = () => {
-      console.log('WebSocket closed');
-      setTimeout(() => {
-        console.log('Attempting to reconnect...');
-        ws.current = new WebSocket(wsUrl);
-      }, 3000);
-    };
-
+    connect();
     return () => {
+      window.clearTimeout(retry);
       if (ws.current) {
+        ws.current.onclose = null;
+        ws.current.onmessage = null;
         ws.current.close();
+        ws.current = null;
       }
     };
   }, []);

@@ -59,3 +59,34 @@ jobs:
         env:
           CI: true
 
+  deployment:
+    name: Production containers (no vehicle)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      OBD_DEVICE: /dev/null
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check emulator and production isolation
+        run: |
+          bash -n deploy-pi.sh
+          bash tests/deploy-pi.sh
+          docker compose config --format json | jq -e '
+            .services.obd_emulator and
+            .services.obd_backend.build.target == "development" and
+            .services.obd_backend.environment.OBD_PORT == "/virtual/usb1"'
+          docker compose -f docker-compose.prod.yml config --format json | jq -e '
+            (.services | has("obd_emulator") | not) and
+            .services.obd_backend.devices[0].source == "/dev/null" and
+            .services.obd_backend.devices[0].target == .services.obd_backend.environment.OBD_PORT'
+      - name: Build and start the production stack
+        run: bash deploy-pi.sh --local
+      - name: Check readiness, dashboard and WebSocket proxy
+        run: |
+          curl -fsS http://127.0.0.1:8000/health | jq -e '.status == "ok"'
+          curl -fsS http://127.0.0.1:3000/ | grep -q 'id="root"'
+          # A plain HTTP request must reach the WebSocket handler and be rejected.
+          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/ws)" = 400
+      - name: Stop test containers
+        if: always()
+        run: docker compose -f docker-compose.prod.yml down

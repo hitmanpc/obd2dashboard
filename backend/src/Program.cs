@@ -46,6 +46,8 @@ async Task InitializeObdConnection()
     });
 }
 
+// Report HTTP readiness even when no vehicle is connected.
+app.MapGet("/health", () => new { status = "ok" });
 app.UseWebSockets();
 
 app.Map("/ws", async context =>
@@ -99,4 +101,4 @@ app.Lifetime.ApplicationStopping.Register(() =>
     }
 });
 
-app.Run("http://0.0.0.0:8000");
+app.Run(builder.Configuration["urls"] ?? "http://0.0.0.0:8000");
