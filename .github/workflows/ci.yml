@@ -73,6 +73,7 @@ jobs:
           bash -n deploy-pi.sh
           bash tests/deploy-pi.sh
           bash tests/verify-pi.sh
+          bash tests/pi-session.sh
           bash tests/migrate-pi.sh
           timeout 20 bash tests/kiosk.sh
           python3 -B tests/verify-kiosk.py
