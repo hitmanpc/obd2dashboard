@@ -29,7 +29,7 @@ jobs:
           case "$SLOT" in
             '30 23 18 12 *') start=1730; end=1755; message="Pi maintenance is planned for 6:00–6:45 PM Central today. Please be at the HDMI display with an independent LAN browser ready." ;;
             '55 23 18 12 *') start=1755; end=1800; message="Please head to the Pi for the 6 PM Central kiosk checks. Keep the dashboard in emulator mode." ;;
-            '0 0 19 12 *') start=1800; end=1845; message="The 6:00–6:45 PM Central maintenance window is open. Start with verify-kiosk, then check km/h on HDMI and mph on LAN. Confirm before rebooting. Rollback is separate." ;;
+            '0 0 19 12 *') start=1800; end=1845; message="The 6:00–6:45 PM Central maintenance window is open. From desktop mode, select resume-emulator in the self-hosted Pi workflow. Check km/h on HDMI and mph on LAN. Confirm before rebooting. Run verify-kiosk after boot and desktop when finished. Rollback is separate." ;;
             *) echo 'Issue is open. Verification only.'; exit 0 ;;
           esac
           now=$(TZ=America/Chicago date +%Y%m%d%H%M)
