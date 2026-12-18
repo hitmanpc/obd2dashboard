@@ -1,6 +1,7 @@
 import React from 'react';
 import './Dashboard.css';
-import { useWebSocket } from './hooks/useWebSocket';
+import { isLocalKiosk, useWebSocket } from './hooks/useWebSocket';
+import KioskControls from './components/KioskControls';
 import ControlPanel from './components/ControlPanel';
 import MustangDashboard from './components/MustangDashboard';
 
@@ -16,6 +17,8 @@ function App(): JSX.Element {
         onToggleSpeedUnit={toggleSpeedUnit}
         isConnected={isConnected}
       />
+      {isLocalKiosk(new URL(window.location.href)) && isConnected && !isStale &&
+        data.Source === 'simulated' && <KioskControls />}
     </main>
   );
 }

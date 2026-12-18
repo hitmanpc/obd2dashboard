@@ -29,6 +29,26 @@ After a power loss or forced cancellation during a temporary test, select
 `desktop` again to complete cleanup. For boot testing, use `resume-emulator`
 before the reboot and `verify-kiosk` afterwards, before manual intervention.
 
+### Exit from the physical kiosk
+
+With fresh simulated telemetry at `http://127.0.0.1:3000/?kiosk=1`, move
+the mouse or tap the screen. The pointer and gear button appear for five
+seconds. Select the gear and confirm **Exit to desktop**. Cancel or Escape
+returns to the dashboard. **Ctrl+Alt+D** opens the same confirmation if the
+desktop environment forwards the shortcut to Chromium.
+
+This runs the existing `desktop` operation through the loopback helper.
+All LAN clients lose access when the emulator stops. Normal browser pages,
+LAN dashboards and live or stale telemetry do not expose the control.
+If the control is unavailable, select `desktop` in the workflow. Update
+the permanent checkout and refresh older launchers to install the new helper.
+
+On a Pi with an existing desktop directory, returning to desktop creates
+**Start OBD2 Dashboard** unless a file of that name already exists at
+`obd2dashboard.desktop`. Open it to run `resume-emulator` from the
+permanent checkout. This needs the same network and Docker access as a
+normal deployment. To remove the shortcut, delete that desktop file.
+
 ## Enable for the desktop user
 
 1. Verify that `http://127.0.0.1:3000/` works on the Pi. If you want
@@ -76,7 +96,8 @@ The kiosk uses an Incognito session in its own runtime directory for the
 local dashboard. Chromium's [basic password store](https://chromium.googlesource.com/chromium/src/+/HEAD/docs/linux/password_storage.md)
 avoids a login keyring prompt and does not encrypt saved passwords. Never
 use this kiosk for sign-ins. The launcher starts a Python 3 helper on loopback
-port 3081 to keep the confirmed speed unit across private sessions. Only
+port 3081 to keep the confirmed speed unit across private sessions and
+accept confirmed emulator exit requests. Only
 the local `?kiosk=1` page uses it. The helper accepts requests from the
 dashboard origin and stores only `mph` or `km/h` in
 `${XDG_STATE_HOME:-~/.local/state}/obd2dashboard/speed-unit`. Uninstall

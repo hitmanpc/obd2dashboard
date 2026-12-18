@@ -39,6 +39,16 @@ cat >"$sandbox/sleep" <<'MOCK'
 #!/bin/bash
 /bin/sleep 0.05
 MOCK
+mkdir -p "$HOME/Documents/obd2dashboard"
+touch "$HOME/Documents/obd2dashboard/pi-session.sh"
+cat >"$sandbox/systemd-run" <<'MOCK'
+#!/bin/bash
+[[ $1 == --user && $2 == --collect && $3 == --unit=obd2dashboard-return-desktop &&
+   $4 == /bin/bash && $5 == "$HOME/Documents/obd2dashboard/pi-session.sh" &&
+   $6 == desktop && $# == 6 ]] || exit 1
+echo desktop >>"$HOME/requests"
+MOCK
+chmod +x "$sandbox/systemd-run"
 chmod +x "$sandbox/curl" "$sandbox/chromium" "$sandbox/sleep"
 ln -s /bin/touch "$sandbox/touch"
 ln -s /bin/true "$sandbox/true"
@@ -81,9 +91,9 @@ from http.client import HTTPConnection
 import sys
 import time
 
-def request(origin, body=None):
+def request(origin, body=None, path="/unit"):
     connection = HTTPConnection("127.0.0.1", 3081, timeout=2)
-    connection.request("GET" if body is None else "POST", "/unit", body, {"Origin": origin})
+    connection.request("GET" if body is None else "POST", path, body, {"Origin": origin})
     response = connection.getresponse()
     return response.status, response.read()
 
@@ -103,7 +113,13 @@ assert request(local, "km/h") == (200, b"km/h")
 assert request(local, "bad")[0] == 400
 assert request("http://example.com", "mph")[0] == 403
 assert request(local) == (200, b"km/h")
+assert request(local, None, "/desktop")[0] == 400
+assert request("http://example.com", "exit-emulator", "/desktop")[0] == 403
+assert request(local, "wrong-command", "/desktop")[0] == 400
+assert request(local, "exit-emulator", "/desktop")[0] == 202
 CHECK
+    [[ $(grep -c desktop "$HOME/requests") -eq 1 ]]
+    rm "$HOME/requests"
     bash kiosk.sh refresh
     [[ -f $entry && -f $launcher ]]
     bash kiosk.sh uninstall

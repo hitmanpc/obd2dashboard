@@ -28,6 +28,7 @@ const mockDashboardData: ObdData = {
 };
 
 jest.mock('./hooks/useWebSocket', () => ({
+  isLocalKiosk: () => false,
   useWebSocket: () => ({
     data: mockDashboardData,
     speedUnit: 'km/h' as const,

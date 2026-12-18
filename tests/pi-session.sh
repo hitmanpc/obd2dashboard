@@ -7,7 +7,10 @@ export HOME="$sandbox/home" PATH="$sandbox:$PATH"
 unset XDG_STATE_HOME XDG_CONFIG_HOME
 target="$HOME/Documents/obd2dashboard"
 idle="$HOME/.local/state/obd2dashboard/desktop"
-mkdir -p "$target"
+mkdir -p "$target" "$HOME/Desktop"
+touch "$target/pi-session.sh"
+printf '#!/bin/bash\necho "$HOME/Desktop"\n' >"$sandbox/xdg-user-dir"
+chmod +x "$sandbox/xdg-user-dir"
 cp pi-session.sh "$sandbox"
 cd "$sandbox"
 cat >docker <<'MOCK'
@@ -47,7 +50,12 @@ if bash pi-session.sh test-emulator; then exit 1; fi
 active
 bash pi-session.sh desktop
 desktop
+shortcut="$HOME/Desktop/obd2dashboard.desktop"
+[[ -x $shortcut ]]
+grep -Fxq "Exec=/bin/bash \"$target/pi-session.sh\" resume-emulator" "$shortcut"
+echo 'customized' >"$shortcut"
 bash pi-session.sh desktop
+grep -Fxq customized "$shortcut"
 desktop
 bash pi-session.sh test-emulator
 desktop

@@ -1,0 +1,38 @@
+.kiosk-settings,
+.kiosk-dialog button {
+  border: 1px solid #7694a7;
+  border-radius: 12px;
+  background: #0f202d;
+  color: #f5fbff;
+  font: 600 18px system-ui, sans-serif;
+  min-height: 48px;
+  cursor: pointer;
+}
+
+.kiosk-settings {
+  position: absolute;
+  top: calc(clamp(6px, 2vh, 20px) + 50px);
+  right: clamp(8px, 2vw, 32px);
+  width: 48px;
+  font-size: 28px;
+  border-radius: 50%;
+  z-index: 6;
+}
+
+.kiosk-dialog {
+  max-width: min(26rem, 82vw);
+  background: #0c1720;
+  border: 1px solid #66869c;
+  border-radius: 18px;
+  color: #f5fbff;
+  font: 18px/1.4 system-ui, sans-serif;
+}
+
+.kiosk-dialog h2 { margin: 0; font-size: 24px; }
+.kiosk-dialog p { margin: 10px 0 16px; }
+.kiosk-dialog::backdrop { background: #000b; }
+.kiosk-dialog div { display: flex; gap: 10px; flex-wrap: wrap; }
+.kiosk-dialog button { flex: 1 0 auto; padding: 0 12px; }
+.kiosk-dialog button:last-child { background: #095a97; }
+.kiosk-settings:focus-visible,
+.kiosk-dialog button:focus-visible { outline: 3px solid #9bdcff; }
