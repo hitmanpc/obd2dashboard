@@ -15,6 +15,7 @@ inspect() {
     docker compose version
     docker ps -a --format '{{.Names}} {{.Status}} {{.Ports}} {{.Label "com.docker.compose.project"}}' |
         grep -E '^(elm327Emulator|obd_backend|react_frontend|obd2dashboard-)' || true
+    docker inspect --format '{{.Name}} restart={{.HostConfig.RestartPolicy.Name}}' "${previous[@]}" 2>/dev/null || true
     for app in chromium chromium-browser lxsession labwc lxsession-xdg-autostart; do
         if command -v "$app" >/dev/null; then echo "$app installed"; fi
     done
