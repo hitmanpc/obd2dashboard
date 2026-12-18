@@ -1,0 +1,43 @@
+name: Dashboard screenshots
+
+on:
+  pull_request:
+    paths:
+      - 'frontend/**'
+      - 'tests/visual/**'
+      - '.github/workflows/visual.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  chromium:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            tests/visual/package-lock.json
+      - name: Build the dashboard
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+      - name: Compare Chromium screenshots
+        working-directory: tests/visual
+        run: |
+          npm ci
+          npx playwright install --with-deps --only-shell chromium
+          npm test -- --update-snapshots=none
+      - name: Keep failure images for review
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: dashboard-visual-diffs
+          path: tests/visual/test-results/
+          retention-days: 7

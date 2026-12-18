@@ -1,0 +1,11 @@
+{
+  "name": "dashboard-visual-tests",
+  "private": true,
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@fontsource/roboto": "5.3.1",
+    "@playwright/test": "1.66.1"
+  }
+}
