@@ -50,8 +50,8 @@ export function useTachometer(ratio: number) {
             className={`tick ${major ? '' : 'minor'}${red ? ' red' : ''}`}
             strokeWidth={major ? 2.5 : medium ? 2 : 1.2} />
           {major && step >= 20 && step <= 80 && (
-            <text x={p.x + p.nx * 58} y={p.y + p.ny * 58 + 9}
-              textAnchor="middle" fontSize="34" style={{ fill: red ? '#df1710' : '#cbd0d4' }}>
+            <text x={p.x + p.nx * 58} y={p.y + p.ny * 53 + 8}
+              textAnchor="middle" fontSize="32" style={{ fill: red ? '#df1710' : '#cbd0d4' }}>
               {step / 10}
             </text>
           )}
@@ -81,13 +81,13 @@ export const SpeedTicks = React.memo(function SpeedTicks({ maxSpeed }: { maxSpee
     const major = value % 20 === 0;
     const medium = value % 10 === 0;
     const outer = polar(1480, 360, 214, angle);
-    const inner = polar(1480, 360, major ? 190 : medium ? 196 : 201, angle);
-    const label = polar(1480, 360, 169, angle);
+    const inner = polar(1480, 360, major ? 194 : medium ? 196 : 201, angle);
+    const label = polar(1480, 360, 164, angle);
     return (
       <g key={value}>
         <line x1={inner.x} y1={inner.y} x2={outer.x} y2={outer.y}
           className={`tick ${major ? '' : 'minor'}`} strokeWidth={major ? 3 : medium ? 2 : 1.4} />
-        {major && <text x={label.x} y={label.y + 10} textAnchor="middle" fontSize={maxSpeed > 160 ? 26 : 34} fill="#cbd0d4">{value}</text>}
+        {major && <text x={label.x} y={label.y + 10} textAnchor="middle" fontSize={maxSpeed > 160 ? 24 : 28} fill="#cbd0d4">{value}</text>}
       </g>
     );
   })}</>;

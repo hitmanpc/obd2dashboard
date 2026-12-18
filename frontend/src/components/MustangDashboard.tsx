@@ -55,6 +55,8 @@ const MustangDashboard: React.FC<Props> = ({ data, speedUnit, isStale }) => {
   const speedUnitName = speedUnit === 'mph' ? 'miles per hour' : 'kilometers per hour';
   const rpmRatio = clamp((rpm ?? 0) / 9000);
   const tach = useTachometer(rpmRatio);
+  // End before the speedometer so the marker remains visible at 9,000 rpm.
+  const tachPath = 'M238 485 C188 371 207 249 304 194 C346 170 397 166 466 170 L1280 170';
   const maxSpeed = speedUnit === 'mph' ? 160 : 260;
   const speedAngle = 135 + 270 * clamp((speed ?? 0) / maxSpeed);
   const speedInner = polar(1480, 360, 181, speedAngle);
@@ -150,11 +152,13 @@ const MustangDashboard: React.FC<Props> = ({ data, speedUnit, isStale }) => {
         <clipPath id={id("clusterClip")}>
           <path d="M355 73 C425 72 448 111 523 111 H1371 C1447 111 1488 72 1560 73
                    C1761 77 1884 188 1888 353 C1893 535 1788 659 1614 679
-                   C1504 691 1465 624 1385 618 H540 C461 623 421 691 309 679
+                   C1504 691 1465 632 1385 632 H540 C461 632 421 691 309 679
                    C132 661 27 536 32 353 C36 184 158 75 355 73 Z"/>
         </clipPath>
       </defs>
 
+      {/* Leave room for the outer stroke on every edge of the reference canvas. */}
+      <g transform="translate(34 0) scale(.965)">
       <g filter={url("bezelShadow")}>
         <path d="M352 42 C430 39 461 85 528 87 H1362 C1430 85 1479 39 1560 42
                  C1789 45 1926 173 1928 353 C1930 563 1809 701 1618 716
@@ -163,7 +167,7 @@ const MustangDashboard: React.FC<Props> = ({ data, speedUnit, isStale }) => {
               fill="#070809" stroke={url("outerBezel")} strokeWidth="35"/>
         <path d="M355 73 C425 72 448 111 523 111 H1371 C1447 111 1488 72 1560 73
                  C1761 77 1884 188 1888 353 C1893 535 1788 659 1614 679
-                 C1504 691 1465 624 1385 618 H540 C461 623 421 691 309 679
+                 C1504 691 1465 632 1385 632 H540 C461 632 421 691 309 679
                  C132 661 27 536 32 353 C36 184 158 75 355 73 Z"
               fill={url("glass")} stroke={url("innerBezel")} strokeWidth="4"/>
       </g>
@@ -176,24 +180,24 @@ const MustangDashboard: React.FC<Props> = ({ data, speedUnit, isStale }) => {
       </g>
 
       <path d="M404 163 H1353 C1391 163 1424 178 1448 203
-               C1320 229 1238 343 1238 469 C1238 520 1252 568 1279 607
-               H283 C247 574 226 526 218 477 C194 329 249 205 365 171
+               C1320 229 1238 343 1238 469 C1238 520 1252 548 1279 578
+               H283 C247 562 226 526 218 477 C194 329 249 205 365 171
                C378 166 391 163 404 163 Z"
             fill="#020405" stroke="#50606a" strokeWidth="1.4"/>
 
       <g id={id("tachometer")} className="boot" aria-label={`Tachometer ${describe(rpm, 'RPM')}`}>
-        <path id={id("tachBase")} d="M238 485 C188 371 207 249 304 194 C346 170 397 166 466 170 L1355 170"
+        <path id={id("tachBase")} d={tachPath}
               fill="none" stroke="#27333b" strokeWidth="31" opacity=".75"/>
-        <path id={id("tachFill")} d="M238 485 C188 371 207 249 304 194 C346 170 397 166 466 170 L1355 170"
+        <path id={id("tachFill")} d={tachPath}
               pathLength="1000" fill="none" stroke={url("blueBand")} strokeWidth="30"
               strokeDasharray={`${(rpmRatio * 1000).toFixed(2)} 1000`} className="blue-glow" opacity=".93"/>
-        <path ref={tach.pathRef} id={id("tachRim")} d="M238 485 C188 371 207 249 304 194 C346 170 397 166 466 170 L1355 170"
+        <path ref={tach.pathRef} id={id("tachRim")} d={tachPath}
               fill="none" stroke="#8fa2b0" strokeWidth="1.4"/>
         <g id={id("tachTicks")}>{tach.ticks}</g>
         {rpm !== undefined && tach.marker && <line id={id("tachMarker")} {...tach.marker}
-              stroke="#ecfaff" strokeWidth="4" filter={url("blueGlow")}/>}
-        <text x="915" y="267" textAnchor="middle" fontSize="30">{display(rpm)} RPM</text>
-        <text x="1225" y="267" textAnchor="end" className="small">RPM x 1000</text>
+              stroke="#ecfaff" strokeWidth="4"/>}
+        <text x="830" y="268" textAnchor="middle" fontSize="34" fontWeight="600">{display(rpm)} RPM</text>
+        <text x="1225" y="266" textAnchor="end" className="label">RPM x 1000</text>
       </g>
 
       <g className="boot-delay">
@@ -255,13 +259,13 @@ const MustangDashboard: React.FC<Props> = ({ data, speedUnit, isStale }) => {
         <path id={id("speedArc")} d={arcPath(1480, 360, 205, 135, speedAngle)} fill="none" stroke={url("blueBand")} strokeWidth="47" className="blue-glow"/>
         <g id={id("speedTicks")}><SpeedTicks maxSpeed={maxSpeed} /></g>
         {speed !== undefined && <line id={id("speedMarker")} x1={speedInner.x} y1={speedInner.y} x2={speedOuter.x} y2={speedOuter.y} stroke="#e8fbff" strokeWidth="5" strokeLinecap="square"
-              filter={url("blueGlow")}/>}
+              />}
         <circle cx="1480" cy="360" r="132" fill="#020405" stroke="#7c8790" strokeWidth="2.5"/>
         <circle cx="1480" cy="360" r="122" fill={url("glass")} stroke="#252c31" strokeWidth="1"/>
-        <text x="1480" y="327" textAnchor="middle" className="label">{speedUnit.toUpperCase()}</text>
-        <text id={id("speedValue")} x="1480" y="445" textAnchor="middle" fontSize="126"
+        <text x="1480" y="303" textAnchor="middle" className="label">{speedUnit.toUpperCase()}</text>
+        <text id={id("speedValue")} x="1480" y="408" textAnchor="middle" fontSize={speed !== undefined && Math.round(speed) >= 100 ? 100 : 118}
               fontWeight="300" className="metal-value value-shadow">{display(speed)}</text>
-        <text x="1480" y="492" textAnchor="middle" className="label">{speedUnit.toUpperCase()}</text>
+        <text x="1480" y="455" textAnchor="middle" className="label">{speedUnit.toUpperCase()}</text>
       </g>
 
       <g className="boot-delay">
@@ -288,12 +292,12 @@ const MustangDashboard: React.FC<Props> = ({ data, speedUnit, isStale }) => {
 
         <g aria-label={gearSelector ? `Transmission in ${gearSelector}` : 'Transmission selector unavailable'}>
           {selectors.map((selector, index) => (
-            <text key={selector} x={[848, 885, 923, 957, 990][index]} y="615" fontSize="30"
+            <text key={selector} x={850 + 40 * index} y="616" textAnchor="middle" fontSize="32" fontWeight="600"
               className={selector === gearSelector ? 'drive-text' : 'muted-text'}>
               {selector}
             </text>
           ))}
-          {!gearSelector && <text x="1030" y="615" fontSize="30">—</text>}
+          {!gearSelector && <text x="1040" y="615" fontSize="30">—</text>}
         </g>
 
         <text id={id("rangeValue")} x="1117" y="614" className="label">{display(rangeToEmpty)}</text>
@@ -318,6 +322,7 @@ const MustangDashboard: React.FC<Props> = ({ data, speedUnit, isStale }) => {
           </>}
           <text x="1577" y="615" className="label">F</text>
         </g>
+      </g>
       </g>
     </svg>
     </div>
