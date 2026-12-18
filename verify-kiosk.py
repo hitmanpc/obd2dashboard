@@ -1,5 +1,6 @@
 """Verify the installed Pi kiosk from a non-graphical runner, as the desktop user."""
 import os
+from http.client import HTTPConnection, HTTPException
 from collections import Counter
 from pathlib import Path
 import re
@@ -191,7 +192,29 @@ def browser_status(platform):
     print("Matching dashboard connections:", len(list(connections(platform, report=True))))
 
 
+def unit_status():
+    connection = HTTPConnection("127.0.0.1", 3081, timeout=2)
+    try:
+        connection.request("GET", "/unit", headers={"Origin": "http://127.0.0.1:3000"})
+        response = connection.getresponse()
+        if response.status == 200 and response.read(5) in (b"", b"mph", b"km/h"):
+            return "responding"
+    except (OSError, HTTPException):
+        pass
+    finally:
+        connection.close()
+    return "unavailable"
+
+
+def power_settings(report):
+    # xset also reports unrelated keyboard and pointer settings.
+    for line in report.splitlines():
+        if re.match(r"^\s*(timeout:|Standby:|DPMS is |Monitor is )", line):
+            yield line.strip()
+
+
 def diagnostics():
+    print("Kiosk speed unit helper:", unit_status())
     print("Local X11 sockets:", [p.name for p in Path("/tmp/.X11-unix").glob("X*") if p.is_socket()])
     print("X11 tools available:", [tool for tool in ("xprop", "xrandr", "xwininfo") if shutil.which(tool)])
     print("Display manager state:", subprocess.run(
@@ -232,6 +255,13 @@ def main(operation):
     if desktop["Type"] == "x11":
         display = desktop["Display"]
         os.environ["XAUTHORITY"] = str(HOME / ".Xauthority")
+        if shutil.which("xset"):
+            try:
+                report = subprocess.check_output(["xset", "-display", display, "q"],
+                                                 text=True, timeout=5)
+                print("X11 power settings:", list(power_settings(report)))
+            except (OSError, subprocess.SubprocessError):
+                print("X11 power settings unavailable.")
         if shutil.which("xrandr"):
             result = subprocess.run(["xrandr", "--display", display, "--listactivemonitors"],
                                     capture_output=True, text=True, timeout=5)

@@ -62,7 +62,7 @@ jobs:
             *) exit 2 ;;
           esac
       - name: Verify the deployed revision and architecture
-        if: steps.legacy.outputs.active != 'true' && (github.event_name == 'push' || inputs.operation == 'deploy' || inputs.operation == 'migrate-emulator')
+        if: steps.legacy.outputs.active != 'true' && (github.event_name == 'push' || inputs.operation == 'deploy' || inputs.operation == 'migrate-emulator' || inputs.operation == 'verify-kiosk')
         run: |
           cd "$HOME/Documents/obd2dashboard"
           bash ./verify-pi.sh

@@ -38,13 +38,24 @@ esac
 echo "Configured mode: ${mode:-vehicle}"
 backend=$("${compose[@]}" ps -q obd_backend)
 docker inspect --format 'Backend devices: {{json .HostConfig.Devices}}' "$backend"
+containers=()
+if [[ $mode == emulator ]]; then
+    simulator=$("${compose[@]}" ps -q obd_emulator)
+    docker inspect --format '{{.Name}} {{.Image}} started {{.State.StartedAt}}' "$simulator"
+    containers+=("$simulator")
+fi
 for service in obd_backend react_frontend; do
     container=$("${compose[@]}" ps -q "$service")
     docker inspect --format '{{.Name}} {{.Config.Image}} {{.Image}} started {{.State.StartedAt}}' "$container"
+    containers+=("$container")
     image=$(docker inspect --format '{{.Image}}' "$container")
     check "$service platform" "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")" "linux/$expected"
     check "$service health" "$(docker inspect --format '{{.State.Health.Status}}' "$container")" healthy
 done
+
+# A single sample for comparison across runs. No other workloads are included.
+timeout 12 docker stats --no-stream --format '{{.Name}} CPU={{.CPUPerc}} memory={{.MemUsage}}' "${containers[@]}" ||
+    echo 'Container resource sample unavailable.'
 
 if curl -fsS --max-time 5 http://127.0.0.1:8000/health | grep -Eq '"status"[[:space:]]*:[[:space:]]*"ok"'; then
     echo 'Backend HTTP probe passed'

@@ -6,6 +6,11 @@ dpkg() {
     [[ $1 == --print-architecture ]] || return 1
     echo "${HOST_ARCH:-arm64}"
 }
+timeout() {
+    [[ $1 == 12 ]] || return 1
+    shift
+    "$@"
+}
 docker() {
     case "$*" in
         'compose -f docker-compose.prod.yml config --environment') echo "OBD_MODE=${OBD_MODE:-vehicle}" ;;
@@ -16,6 +21,10 @@ docker() {
         'inspect --format {{.State.Health.Status}} '*) echo "${HEALTH:-healthy}" ;;
         'inspect --format Backend devices: {{json .HostConfig.Devices}} obd_backend') echo '[]' ;;
         'inspect --format {{.Name}} '*) echo "$*" ;;
+        'stats --no-stream --format '*)
+            shift 4
+            echo "Sampled $*"
+            ;;
         *) return 1 ;;
     esac
 }
@@ -26,9 +35,10 @@ curl() {
         *) return 1 ;;
     esac
 }
-export -f dpkg docker curl
+export -f dpkg docker curl timeout
 bash verify-pi.sh
-OBD_MODE=emulator bash verify-pi.sh >/dev/null
+grep -Fx 'Sampled obd_emulator obd_backend react_frontend' <<<"$(OBD_MODE=emulator bash verify-pi.sh)"
+grep -Fx 'Sampled obd_backend react_frontend' <<<"$(bash verify-pi.sh)"
 HOST_ARCH=amd64 IMAGE_ARCH=amd64 bash verify-pi.sh --ci >/dev/null
 for fault in HOST_ARCH=amd64 IMAGE_ARCH=amd64 HEALTH=unhealthy BACKEND_REPLY=error FRONTEND_REPLY=error; do
     if env "$fault" bash verify-pi.sh >/dev/null 2>&1; then

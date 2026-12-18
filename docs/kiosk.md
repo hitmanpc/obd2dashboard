@@ -89,3 +89,14 @@ for desktop preparation.
   `bash kiosk.sh uninstall` as the desktop user from SSH or another terminal.
   This retains the dedicated Chromium profile and leaves Docker running.
   Review desktop auto-login separately if you enabled it.
+
+### Read-only checks after startup
+
+Run `verify-kiosk` before starting or refreshing the browser. On X11 the
+report includes the screen saver timeout and display power settings when
+`xset` is available. These settings alone cannot establish that the display
+stayed on. Observe it past the configured timeout. The helper check reads
+the unit without changing it. Older launchers may report it unavailable.
+After a successful kiosk check, the workflow checks the deployed checkout
+and samples CPU and memory for the dashboard containers. Repeat after the
+system has settled to distinguish startup from steady operation.

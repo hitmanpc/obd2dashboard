@@ -197,6 +197,17 @@ old containers or switching to vehicle mode. This restores the saved settings
 and starts the old containers. Normal updates use `deploy` and never perform
 a migration. Avoid editing the checkout during deployment.
 
+For a planned rollback exercise, freeze deployments and capture the current
+revision, health checks and image IDs first. Run `inspect` and confirm all
+three stopped test containers are still present. Confirm the migration
+backup is intact on the Pi. During the agreed outage, run `restore-tests`,
+check LAN telemetry from the old stack and record recovery time. The restore
+archives the backup with a timestamp. Keep that archive. To return, check
+that all three test containers are running and run `migrate-emulator`
+again from the same main revision. Verify the permanent checkout, emulator
+mode, no USB mapping, simulated readings and the stopped test containers.
+If migration fails, inspect the restored stack before retrying.
+
 ## GitHub Actions
 
 The self-hosted workflow targets a Linux ARM64 runner and records the
