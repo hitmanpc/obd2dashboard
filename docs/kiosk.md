@@ -24,6 +24,19 @@ dashboard in emulator and vehicle modes. It never chooses the data source.
    workflow on main also offers `install-kiosk`, `kiosk-status` and
    `uninstall-kiosk`. None of these operations redeploys the containers.
 
+   Choose `start-kiosk` to launch the installed desktop entry now in the
+   user's single physical Wayland or X11 session on seat0. XRDP sessions
+   are excluded even if logind marks them local. It reuses an existing
+   supervisor. Choose `verify-kiosk` to check the running browser without
+   starting it, for example after the next boot. Both check the Chromium
+   profile, kiosk flag, platform, URL and sustained loopback traffic. The
+   check needs Python 3, iproute2, gio and the systemd user manager on
+   Raspberry Pi OS Bookworm. It does not change login settings. Check the
+   physical panel separately for fullscreen and blanking behavior. On X11
+   the verifier also checks the window title, PID and fullscreen flag with
+   xprop. Use `stop-kiosk-test` to stop the temporary launch service without
+   changing desktop autostart or interrupting a kiosk started at login.
+
 3. Log out and back in to start the kiosk. To test from a terminal inside
    an existing desktop session, run `bash kiosk.sh run`. The launcher waits
    for the local dashboard and restarts Chromium after it exits. The
@@ -32,8 +45,16 @@ dashboard in emulator and vehicle modes. It never chooses the data source.
 The installer creates a dedicated `~/.config/autostart/obd2dashboard.desktop`
 entry and a copy of the launcher in `~/.local/lib/obd2dashboard/kiosk.sh`.
 It leaves other autostart files, desktop power preferences and the user's
-regular browser profile alone. Reinstall after changing the launcher, then
-log out and back in. Check `~/.local/state/obd2dashboard/browser.log` for
+regular browser profile alone. Use `refresh-kiosk` on an active Pi desktop
+to update and relaunch just this kiosk, or reinstall and log in again.
+
+The kiosk uses an Incognito session in its own runtime directory for the
+local dashboard. Chromium's [basic password store](https://chromium.googlesource.com/chromium/src/+/HEAD/docs/linux/password_storage.md)
+avoids a login keyring prompt and does not encrypt saved passwords. Never
+use this kiosk for sign-ins. Site preferences clear when the private session
+ends. The launcher does not modify the desktop keyring or login settings.
+
+Check `~/.local/state/obd2dashboard/browser.log` for
 Chromium startup errors. A custom desktop must process XDG autostart entries.
 
 Only the `?kiosk=1` URL hides the pointer and requests a
