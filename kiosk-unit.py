@@ -1,7 +1,8 @@
 # Managed by obd2dashboard kiosk.sh
-"""Remember one display unit outside the private Chromium session."""
+"""Serve local kiosk preferences and confirmed emulator exit requests."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import subprocess
 import sys
 from threading import Lock
 
@@ -12,10 +13,36 @@ UNITS = (b"mph", b"km/h")
 class UnitHandler(BaseHTTPRequestHandler):
     lock = Lock()
 
-    def handle_unit(self):
-        if (self.path != "/unit" or self.headers.get("Origin") != ORIGIN
+    def request_desktop(self):
+        if (self.command != "POST" or self.headers.get("Content-Length") != "13"
+                or self.rfile.read(13) != b"exit-emulator"):
+            self.send_error(400)
+            return
+        session = Path.home() / "Documents/obd2dashboard/pi-session.sh"
+        if not session.is_file():
+            self.send_error(503)
+            return
+        # desktop waits for the supervisor lock and stops this helper. Launch
+        # in its own unit so shutdown can complete after the kiosk goes away.
+        try:
+            subprocess.run(["systemd-run", "--user", "--collect",
+                            "--unit=obd2dashboard-return-desktop",
+                            "/bin/bash", str(session), "desktop"], check=True, timeout=4)
+        except (OSError, subprocess.SubprocessError):
+            self.send_error(503)
+            return
+        self.send_response(202)
+        self.send_header("Access-Control-Allow-Origin", ORIGIN)
+        self.end_headers()
+
+    def handle_request(self):
+        if (self.path not in ("/unit", "/desktop") or self.headers.get("Origin") != ORIGIN
                 or self.headers.get("Host") != f"127.0.0.1:{self.server.server_port}"):
             self.send_error(403)
+            return
+
+        if self.path == "/desktop":
+            self.request_desktop()
             return
 
         try:
@@ -41,7 +68,7 @@ class UnitHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(unit if unit in UNITS else b"")
 
-    do_GET = do_POST = handle_unit
+    do_GET = do_POST = handle_request
 
 
 if __name__ == "__main__":

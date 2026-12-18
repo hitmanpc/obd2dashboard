@@ -20,6 +20,26 @@ require_emulator() {
     done
 }
 
+install_shortcut() {
+    local directory shortcut
+    directory=$(xdg-user-dir DESKTOP 2>/dev/null) || directory="$HOME/Desktop"
+    [[ $directory == "$HOME/"* && -d $directory && -f "$target/pi-session.sh" ]] || return 0
+    [[ $HOME =~ ^/[a-zA-Z0-9._/\ -]+$ ]] || return 0
+    shortcut="$directory/obd2dashboard.desktop"
+    # Never replace an existing desktop file, including a user-edited shortcut.
+    [[ ! -e $shortcut && ! -L $shortcut ]] || return 0
+    (set -C; cat >"$shortcut" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Start OBD2 Dashboard
+Exec=/bin/bash "$target/pi-session.sh" resume-emulator
+Icon=utilities-system-monitor
+Terminal=true
+Categories=Utility;
+DESKTOP
+    ) && chmod 755 "$shortcut"
+}
+
 desktop() {
     mkdir -p "$state"
     touch "$idle"
@@ -32,6 +52,7 @@ desktop() {
     local running
     running=$(compose ps --status running -q react_frontend obd_backend obd_emulator)
     [[ -z $running ]] || { echo 'Emulator services still running.' >&2; exit 1; }
+    install_shortcut || echo 'Desktop shortcut unavailable.' >&2
     echo 'Desktop mode. Kiosk autostart disabled and emulator services stopped.'
 }
 
