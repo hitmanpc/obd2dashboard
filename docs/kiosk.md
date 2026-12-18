@@ -5,6 +5,30 @@ curl and flock (util-linux). The launcher targets labwc with LXSession XDG
 autostart on Wayland, or LXSession on X11. It opens the same port 3000
 dashboard in emulator and vehicle modes. It never chooses the data source.
 
+## Use the Pi as a desktop between emulator tests
+
+Choose an operation in [Deploy to Raspberry Pi (Self-Hosted)](https://github.com/hitmanpc/obd2dashboard/actions/workflows/deploy-local.yml)
+on main. These three operations require an existing emulator installation.
+They refuse vehicle mode and a running legacy test stack.
+
+| Operation | When to use it | End state |
+| --- | --- | --- |
+| `desktop` | End an attended session or opt into desktop use | Removes only the managed kiosk files, waits for its supervisor and stops the three emulator services. |
+| `test-emulator` | Run a one-shot test from desktop mode with a logged-in physical display | Deploys current main, checks telemetry, health and kiosk traffic, then returns to desktop on success or ordinary failure. |
+| `resume-emulator` | Start an attended session from desktop mode | Performs the same checks and leaves the kiosk and stack enabled across reboot. Choose `desktop` when finished. |
+
+Desktop mode preserves the regular browser, login settings, speed preference,
+Compose containers, migration backup and emulator configuration. The dashboard
+is offline on the LAN. A marker at
+`${XDG_STATE_HOME:-~/.local/state}/obd2dashboard/desktop` prevents pushes and
+the self-hosted `deploy` operation from starting the stack. A successful
+`resume-emulator` clears the marker and re-enables automatic deployments.
+Direct shell and SSH deployments bypass this workflow guard.
+
+After a power loss or forced cancellation during a temporary test, select
+`desktop` again to complete cleanup. For boot testing, use `resume-emulator`
+before the reboot and `verify-kiosk` afterwards, before manual intervention.
+
 ## Enable for the desktop user
 
 1. Verify that `http://127.0.0.1:3000/` works on the Pi. If you want

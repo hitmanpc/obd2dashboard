@@ -9,6 +9,9 @@ on:
         default: deploy
         options:
           - deploy
+          - desktop
+          - test-emulator
+          - resume-emulator
           - inspect
           - migrate-emulator
           - restore-tests
@@ -32,9 +35,17 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: [self-hosted, Linux, ARM64]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Respect desktop mode
+        id: desktop
+        if: github.event_name == 'push' || inputs.operation == 'deploy'
+        run: |
+          if [[ -f "${XDG_STATE_HOME:-$HOME/.local/state}/obd2dashboard/desktop" ]]; then
+            echo '::notice::Desktop mode. Use test-emulator or resume-emulator to start the dashboard.'
+            echo 'idle=true' >> "$GITHUB_OUTPUT"
+          fi
       - name: Check for the existing test installation
         id: legacy
         if: github.event_name == 'push'
@@ -45,12 +56,13 @@ jobs:
             bash ./migrate-pi.sh inspect
           fi
       - name: Manage the permanent dashboard
-        if: steps.legacy.outputs.active != 'true'
+        if: steps.desktop.outputs.idle != 'true' && steps.legacy.outputs.active != 'true'
         env:
           OPERATION: ${{ inputs.operation || 'deploy' }}
         run: |
           case "$OPERATION" in
             deploy) bash ./deploy-pi.sh ;;
+            desktop|test-emulator|resume-emulator) bash ./pi-session.sh "$OPERATION" ;;
             inspect|migrate-emulator|restore-tests) bash ./migrate-pi.sh "$OPERATION" ;;
             install-kiosk) bash ./kiosk.sh install && bash ./kiosk.sh status ;;
             kiosk-status) python3 -u verify-kiosk.py status ;;
@@ -62,7 +74,7 @@ jobs:
             *) exit 2 ;;
           esac
       - name: Verify the deployed revision and architecture
-        if: steps.legacy.outputs.active != 'true' && (github.event_name == 'push' || inputs.operation == 'deploy' || inputs.operation == 'migrate-emulator' || inputs.operation == 'verify-kiosk')
+        if: steps.desktop.outputs.idle != 'true' && steps.legacy.outputs.active != 'true' && (github.event_name == 'push' || inputs.operation == 'deploy' || inputs.operation == 'migrate-emulator' || inputs.operation == 'verify-kiosk')
         run: |
           cd "$HOME/Documents/obd2dashboard"
           bash ./verify-pi.sh
