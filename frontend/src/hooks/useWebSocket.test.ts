@@ -1,5 +1,5 @@
-import { act, renderHook } from '@testing-library/react';
-import { getWebSocketUrl, useWebSocket } from './useWebSocket';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { getWebSocketUrl, isLocalKiosk, useWebSocket } from './useWebSocket';
 
 test.each([
   ['http://localhost:3000/', true, 'ws://localhost:8000/ws'],
@@ -51,6 +51,32 @@ describe('WebSocket recovery', () => {
     expect(createSocket.mock.calls[2][0]).toBe(createSocket.mock.calls[available ? 1 : 0][0]);
   });
 
+  test('a fresh private session reads the launcher and saves only confirmed unit changes', async () => {
+    const location = window.location;
+    const fetch = window.fetch;
+    const request = jest.fn().mockResolvedValue({ ok: true, text: async () => 'km/h' });
+    Object.defineProperty(window, 'location', { configurable: true, value: new URL('http://127.0.0.1:3000/?kiosk=1') });
+    window.fetch = request;
+    try {
+      localStorage.setItem('obd2dashboard.speedUnit', 'mph');
+      const { unmount } = renderHook(useWebSocket);
+      await waitFor(() => expect(createSocket).toHaveBeenCalledTimes(1));
+      expect(createSocket.mock.calls[0][0]).toMatch(/unit=km%2Fh$/);
+      const socket = createSocket.mock.results[0].value;
+      await act(async () => {
+        socket.onmessage(new MessageEvent('message', { data: '{"SpeedUnit":"km/h"}' }));
+        socket.onmessage(new MessageEvent('message', { data: '{"SpeedUnit":"mph"}' }));
+      });
+      expect(request).toHaveBeenCalledTimes(2);
+      expect(request).toHaveBeenLastCalledWith('http://127.0.0.1:3081/unit',
+        expect.objectContaining({ method: 'POST', body: 'mph' }));
+      unmount();
+    } finally {
+      Object.defineProperty(window, 'location', { configurable: true, value: location });
+      window.fetch = fetch;
+    }
+  });
+
   test('receives telemetry after reconnect and cancels a pending retry on unmount', () => {
     const { result, unmount } = renderHook(useWebSocket);
     const first = createSocket.mock.results[0].value;
@@ -71,4 +97,10 @@ describe('WebSocket recovery', () => {
     expect(createSocket).toHaveBeenCalledTimes(2);
     expect(second.close).toHaveBeenCalledTimes(1);
   });
+});
+
+test('only the dedicated local kiosk uses the launcher preference', () => {
+  expect(isLocalKiosk(new URL('http://127.0.0.1:3000/?kiosk=1'))).toBe(true);
+  expect(isLocalKiosk(new URL('http://127.0.0.1:3000/'))).toBe(false);
+  expect(isLocalKiosk(new URL('http://pi.local:3000/?kiosk=1'))).toBe(false);
 });

@@ -4,6 +4,7 @@ set -euo pipefail
 
 entry="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/obd2dashboard.desktop"
 launcher="$HOME/.local/lib/obd2dashboard/kiosk.sh"
+helper="$(dirname "$launcher")/kiosk-unit.py"
 state="${XDG_STATE_HOME:-$HOME/.local/state}/obd2dashboard"
 url='http://127.0.0.1:3000/?kiosk=1'
 
@@ -15,6 +16,7 @@ check_desktop() {
        ! { command -v labwc >/dev/null && command -v lxsession-xdg-autostart >/dev/null; }; then
         fail "No supported Raspberry Pi desktop found. Install labwc with LXSession XDG autostart or LXSession on X11."
     fi
+    command -v python3 >/dev/null || fail "Install Python 3."
     browser=$(command -v chromium || command -v chromium-browser) || fail "Chromium is missing."
     command -v curl >/dev/null && command -v flock >/dev/null || fail "Install curl and util-linux."
 }
@@ -27,6 +29,15 @@ stop_browser() {
     fi
 }
 
+install_launcher() {
+    install -m 644 "$(dirname "$0")/kiosk-unit.py" "$helper"
+    install -m 755 "$0" "$launcher"
+}
+
+if [[ -e "$helper" || -L "$helper" ]] && ! managed "$helper"; then
+    fail "Refusing to replace an unrelated file at $helper"
+fi
+
 case ${1:-status} in
     refresh)
         managed "$entry" && managed "$launcher" || fail "No managed kiosk installation."
@@ -38,7 +49,7 @@ case ${1:-status} in
         if [[ -f "$state/lock" ]]; then
             flock -w 25 "$state/lock" true || fail "The existing kiosk did not stop."
         fi
-        install -m 755 "$0" "$launcher"
+        install_launcher
         echo "Kiosk launcher refreshed."
         ;;
     install|uninstall)
@@ -48,7 +59,7 @@ case ${1:-status} in
             fi
         done
         if [[ $1 == uninstall ]]; then
-            rm -f -- "$entry" "$launcher"
+            rm -f -- "$entry" "$launcher" "$helper"
             echo "Kiosk autostart disabled. The dedicated browser profile was retained."
             exit 0
         fi
@@ -56,7 +67,7 @@ case ${1:-status} in
         # An XDG entry must not depend on a transient Actions checkout.
         [[ $HOME =~ ^/[a-zA-Z0-9._/\ -]+$ ]] || fail "Unsupported home path for desktop autostart."
         mkdir -p "$(dirname "$entry")" "$(dirname "$launcher")"
-        install -m 755 "$0" "$launcher"
+        install_launcher
         cat > "$entry" <<DESKTOP
 [Desktop Entry]
 # Managed by obd2dashboard kiosk.sh
@@ -92,7 +103,9 @@ DESKTOP
         exec 9>"$state/lock"
         flock -n 9 || exit 0
         trap 'exit 0' INT TERM HUP
-        trap stop_browser EXIT
+        python3 "$helper" "$state/speed-unit" 9>&- 2>"$state/unit.log" &
+        unit_pid=$!
+        trap 'stop_browser; kill "$unit_pid" 2>/dev/null || true; wait "$unit_pid" || true' EXIT
         # Use a private session for the local dashboard only. Never request
         # the desktop login keyring or open the regular Chromium profile.
         profile="${XDG_RUNTIME_DIR:-$state}/obd2dashboard-kiosk"
