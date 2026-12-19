@@ -55,6 +55,21 @@ data cancels the test. Verify the ordinary **Simulated** state before
 measuring recovery. These fixtures cannot validate real 6R80 data,
 vehicle thresholds or fault-code support.
 
+### Show the desktop temporarily
+
+On the Pi’s X11 desktop, open the gear and choose **Show desktop**.
+The helper minimizes only the active dashboard kiosk. Other applications
+stay where they are. The emulator and LAN dashboard keep running, and
+kiosk autostart stays enabled. Press **Alt+Tab** to select Chromium or
+select its taskbar entry to return. Restore it before running
+`verify-kiosk`, which requires a visible fullscreen window.
+
+This option needs fresh simulated data, the updated local helper, xprop
+and an X11 window manager. It is hidden on Wayland and older launchers.
+Use `refresh-kiosk` after deploying to update the installed helper. If
+minimizing fails, bring the kiosk into focus and try again. The helper
+never substitutes the shutdown operation.
+
 ### Exit from the physical kiosk
 
 With fresh simulated telemetry at `http://127.0.0.1:3000/?kiosk=1`, move

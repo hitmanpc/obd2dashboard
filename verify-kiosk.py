@@ -113,7 +113,7 @@ def window_summary(props):
         kind = "other Chromium window"
     else:
         return None
-    return kind, "_NET_WM_STATE_FULLSCREEN" in props
+    return kind, "_NET_WM_STATE_FULLSCREEN" in props and "_NET_WM_STATE_HIDDEN" not in props
 
 
 def x11_windows(display):
