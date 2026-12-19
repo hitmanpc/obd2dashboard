@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import './KioskControls.css';
 
-export default function KioskControls() {
+interface Props {
+  testing?: boolean;
+  onGaugeTest?: () => void;
+}
+
+export default function KioskControls({ testing, onGaugeTest }: Props) {
   const [visible, setVisible] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(false);
@@ -77,7 +82,15 @@ export default function KioskControls() {
     <dialog className="kiosk-dialog" ref={dialog} aria-labelledby="kiosk-question"
       onCancel={event => { if (sending) event.preventDefault(); }}
       onClose={() => setError(false)}>
-      <h2 id="kiosk-question">Exit to desktop?</h2>
+      <h2 id="kiosk-question">Kiosk settings</h2>
+      {onGaugeTest && <>
+        <p>Preview simulated gauges, shifts and warnings on this screen for one minute.</p>
+        <button disabled={sending} onClick={() => {
+          onGaugeTest();
+          dialog.current?.close();
+        }}>{testing ? 'Stop gauge test' : 'Run gauge test'}</button>
+      </>}
+      <h3>Exit to desktop?</h3>
       <p>This stops the emulator and takes the dashboard offline for all browsers.</p>
       {error && <p role="alert">Could not exit. Check the kiosk launcher or use the desktop workflow.</p>}
       <div>

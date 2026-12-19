@@ -1,5 +1,9 @@
 # Dashboard scenario replay
 
+For a physical screen check, use the [one-minute kiosk gauge test](kiosk.md#run-the-one-minute-gauge-test)
+without replacing the backend. It includes a 100% fuel fixture. The separate
+WebSocket replay below also exercises deliberate stalls and disconnections.
+
 Run this on a development machine with Python 3.10+ and port 8000 free.
 The simulator replaces the development WebSocket backend for this session.
 It binds only to IPv4 loopback and sends simulated snapshots. It bypasses

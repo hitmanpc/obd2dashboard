@@ -29,6 +29,32 @@ After a power loss or forced cancellation during a temporary test, select
 `desktop` again to complete cleanup. For boot testing, use `resume-emulator`
 before the reboot and `verify-kiosk` afterwards, before manual intervention.
 
+### Run the one-minute gauge test
+
+On the Wisecoco, move the mouse or tap, open the gear and choose
+**Run gauge test**. This requires fresh simulated speed and RPM on the
+local kiosk. The status changes to **Gauge test**. The preview replaces
+the displayed snapshot on this screen only. The serial emulator, backend
+and other browsers continue normally. The speed toggle still changes the
+kiosk's saved unit.
+
+| Seconds | Look for |
+| --- | --- |
+| 0–12 | Full fuel in Park, then Reverse and Neutral |
+| 12–36 | D stays selected through gears 1–6, with changing auxiliary gauges |
+| 36–40 | S, fourth gear and the S+ badge |
+| 40–44 | 11% fuel and 109 °C coolant without warnings |
+| 44–52 | Low fuel at 10%, then high coolant at 110 °C |
+| 52–56 | Empty fuel, 115 °C coolant and P0301 together |
+| 56–60 | Only 800 RPM remains. All warnings and missing values clear. |
+
+Open the gear and select **Stop gauge test** to finish early. After one
+minute the latest emulator snapshot returns automatically. A disconnect,
+stale data, missing speed or RPM, reload or switch away from simulated
+data cancels the test. Verify the ordinary **Simulated** state before
+measuring recovery. These fixtures cannot validate real 6R80 data,
+vehicle thresholds or fault-code support.
+
 ### Exit from the physical kiosk
 
 With fresh simulated telemetry at `http://127.0.0.1:3000/?kiosk=1`, move

@@ -9,6 +9,7 @@ interface Props {
   data: ObdData;
   speedUnit: SpeedUnit;
   isStale?: boolean;
+  gaugeTest?: boolean;
 }
 
 // Numeric strings come from the C# service. Reject partial numbers and error text.
@@ -29,7 +30,7 @@ function describe(value: number | undefined, unit: string) {
 const selectors = ['P', 'R', 'N', 'D', 'S'];
 
 // Geometry and styling ported directly from docs/design/MustangDashboard_992026.html.
-const MustangDashboard: React.FC<Props> = ({ data, speedUnit, isStale }) => {
+const MustangDashboard: React.FC<Props> = ({ data, speedUnit, isStale, gaugeTest }) => {
   const prefix = useId();
   const id = (name: string) => `${prefix}-${name}`;
   const url = (name: string) => `url(#${id(name)})`;
@@ -95,7 +96,9 @@ const MustangDashboard: React.FC<Props> = ({ data, speedUnit, isStale }) => {
 
   return (
     <div className="mustang-dashboard" style={styles}>
-    <div role="status" className="telemetry-status" data-state={status}>{status}</div>
+    <div role="status" className="telemetry-status" data-state={status}>
+      {gaugeTest ? 'Gauge test' : status}
+    </div>
     {alerts.length > 0 && <div role="alert" className="simulation-alert">
       Simulated · {alerts.join(' · ')}
     </div>}
