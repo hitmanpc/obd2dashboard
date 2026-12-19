@@ -60,10 +60,12 @@ test('Show desktop minimizes without stopping the emulator and closes settings o
   fireEvent.keyDown(window, { code: 'KeyD', ctrlKey: true, altKey: true });
   const button = await screen.findByRole('button', { name: 'Show desktop' });
   fireEvent.click(button);
+  expect(screen.queryByRole('dialog')).toBeNull();
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not minimize');
   fireEvent.click(button);
   expect(window.fetch).toHaveBeenLastCalledWith('http://127.0.0.1:3081/show-desktop',
     expect.objectContaining({ method: 'POST', body: 'minimize' }));
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  await waitFor(() => expect(settings()).toBeVisible());
+  expect(screen.queryByRole('dialog')).toBeNull();
   expect(window.fetch).not.toHaveBeenCalledWith('http://127.0.0.1:3081/desktop', expect.anything());
 });
