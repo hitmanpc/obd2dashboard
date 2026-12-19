@@ -58,3 +58,44 @@ for (const [width, height] of [[2560, 1440], [1920, 480], [800, 480], [640, 240]
     if (width === 800) await expect(page).toHaveScreenshot('stale.png');
   });
 }
+
+test('Wisecoco kiosk gauge test at 1920x720', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 720 });
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+  // Serve the production build under the exact kiosk origin without contacting a Pi.
+  await page.route('http://127.0.0.1:3000/**', route =>
+    route.continue({ url: route.request().url().replace(':3000/', ':8135/') }));
+  await page.route('http://127.0.0.1:3081/**', route => route.abort());
+  let socket;
+  const send = () => socket.send(JSON.stringify({
+    Source: 'simulated', SpeedUnit: 'mph', Speed: '42', RPM: '2260',
+  }));
+  await page.routeWebSocket('**/ws', client => {
+    socket = client;
+    send();
+  });
+  await page.goto('http://127.0.0.1:3000/?kiosk=1');
+  await expect(page.getByRole('status')).toHaveText('Simulated');
+  await page.mouse.move(100, 100);
+  await page.getByRole('button', { name: 'Kiosk settings' }).click();
+  await page.getByRole('button', { name: 'Run gauge test' }).click();
+  await expect(page.getByRole('status')).toHaveText('Gauge test');
+  for (let second = 2; second <= 52; second += 2) {
+    await page.clock.fastForward(2000);
+    send();
+    await expect(page.getByRole('status')).toHaveText('Gauge test');
+    if (second === 32) {
+      await expect(page.getByLabel('Transmission in D')).toHaveCount(1);
+      await expect(page.getByLabel('Selected gear 6')).toHaveCount(1);
+      await checkLayout(page);
+    }
+  }
+  await expect(page.getByRole('alert')).toContainText('Low fuel · DTC P0301');
+  await checkLayout(page);
+  await page.clock.fastForward(3100);
+  await expect(page.getByRole('status')).toHaveText('Stale');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  send();
+  await expect(page.getByLabel('Speed 42 miles per hour')).toHaveCount(1);
+});

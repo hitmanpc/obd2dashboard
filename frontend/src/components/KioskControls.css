@@ -33,6 +33,8 @@
 .kiosk-dialog::backdrop { background: #000b; }
 .kiosk-dialog div { display: flex; gap: 10px; flex-wrap: wrap; }
 .kiosk-dialog button { flex: 1 0 auto; padding: 0 12px; }
+.kiosk-dialog > button { width: 100%; }
+.kiosk-dialog h3 { margin: 20px 0 0; }
 .kiosk-dialog button:last-child { background: #095a97; }
 .kiosk-settings:focus-visible,
 .kiosk-dialog button:focus-visible { outline: 3px solid #9bdcff; }
