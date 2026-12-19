@@ -20,24 +20,33 @@ require_emulator() {
     done
 }
 
+shortcut_entry() {
+    cat <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Start OBD2 Dashboard
+Exec=/bin/bash "$target/pi-session.sh" resume-emulator
+Icon=utilities-system-monitor
+Terminal=$1
+Categories=Utility;
+DESKTOP
+}
+
 install_shortcut() {
     local directory shortcut
     directory=$(xdg-user-dir DESKTOP 2>/dev/null) || directory="$HOME/Desktop"
     [[ $directory == "$HOME/"* && -d $directory && -f "$target/pi-session.sh" ]] || return 0
     [[ $HOME =~ ^/[a-zA-Z0-9._/\ -]+$ ]] || return 0
     shortcut="$directory/obd2dashboard.desktop"
-    # Never replace an existing desktop file, including a user-edited shortcut.
-    [[ ! -e $shortcut && ! -L $shortcut ]] || return 0
-    (set -C; cat >"$shortcut" <<DESKTOP
-[Desktop Entry]
-Type=Application
-Name=Start OBD2 Dashboard
-Exec=/bin/bash "$target/pi-session.sh" resume-emulator
-Icon=utilities-system-monitor
-Terminal=true
-Categories=Utility;
-DESKTOP
-    ) && chmod 755 "$shortcut"
+    # Upgrade only an exact copy of the old generated launcher.
+    [[ ! -L $shortcut ]] || return 0
+    if [[ -e $shortcut ]]; then
+        [[ -f $shortcut && -x $shortcut ]] || return 0
+        cmp -s "$shortcut" <(shortcut_entry true) || return 0
+        sed -i 's/^Terminal=true$/Terminal=false/' "$shortcut"
+        return
+    fi
+    (set -C; shortcut_entry false >"$shortcut") && chmod 755 "$shortcut"
 }
 
 desktop() {

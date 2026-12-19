@@ -44,10 +44,16 @@ If the control is unavailable, select `desktop` in the workflow. Update
 the permanent checkout and refresh older launchers to install the new helper.
 
 On a Pi with an existing desktop directory, returning to desktop creates
-**Start OBD2 Dashboard** unless a file of that name already exists at
-`obd2dashboard.desktop`. Open it to run `resume-emulator` from the
-permanent checkout. This needs the same network and Docker access as a
-normal deployment. To remove the shortcut, delete that desktop file.
+**Start OBD2 Dashboard** (`obd2dashboard.desktop`). If the desktop asks
+how to open it, choose **Execute**. The launcher runs in the background
+without a terminal. Allow time for the build and health checks before
+Chromium opens. It runs `resume-emulator` from the permanent checkout
+and needs the same network and Docker access as a normal deployment.
+
+If an older shortcut reports a missing `xterm`, run the `desktop` workflow
+on main once. It upgrades the original generated shortcut and leaves
+custom files and symbolic links alone. To remove the shortcut, delete
+that desktop file.
 
 ## Enable for the desktop user
 
