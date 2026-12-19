@@ -53,9 +53,23 @@ desktop
 shortcut="$HOME/Desktop/obd2dashboard.desktop"
 [[ -x $shortcut ]]
 grep -Fxq "Exec=/bin/bash \"$target/pi-session.sh\" resume-emulator" "$shortcut"
-echo 'customized' >"$shortcut"
+grep -Fxq Terminal=false "$shortcut"
+cp "$shortcut" expected.desktop
+sed -i 's/^Terminal=false$/Terminal=true/' "$shortcut"
+bash pi-session.sh desktop
+cmp expected.desktop "$shortcut"
+[[ -x $shortcut ]]
+mv "$shortcut" linked.desktop
+sed -i 's/^Terminal=false$/Terminal=true/' linked.desktop
+ln -s "$sandbox/linked.desktop" "$shortcut"
+bash pi-session.sh desktop
+[[ -L $shortcut ]]
+grep -Fxq Terminal=true linked.desktop
+mv -T linked.desktop "$shortcut"
+echo 'customized' >>"$shortcut"
 bash pi-session.sh desktop
 grep -Fxq customized "$shortcut"
+grep -Fxq Terminal=true "$shortcut"
 desktop
 bash pi-session.sh test-emulator
 desktop
