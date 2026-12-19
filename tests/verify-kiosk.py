@@ -16,6 +16,36 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import wisecoco
 
 
+helper_spec = importlib.util.spec_from_file_location("helper", Path(__file__).resolve().parents[1] / "kiosk-unit.py")
+helper = importlib.util.module_from_spec(helper_spec)
+helper_spec.loader.exec_module(helper)
+
+
+class DesktopTest(unittest.TestCase):
+    @patch.object(helper, "xprop")
+    def test_only_active_dedicated_kiosk(self, prop):
+        props = f"_NET_WM_PID(CARDINAL) = {os.getpid()}\nOBD2 Dashboard\n_NET_WM_STATE_FULLSCREEN"
+        args = ["chromium", "--kiosk", "--ozone-platform=x11", kiosk.URL, "--user-data-dir=/tmp/kiosk"]
+        for command, expected in [(args, "0x123"), (args[:-1], None), (args[2:], None)]:
+            prop.side_effect = ["window id # 0x123", props]
+            with patch.object(Path, "read_bytes", return_value="\0".join(command).encode()):
+                self.assertEqual(helper.active_kiosk(Path("/tmp/kiosk")), expected)
+        prop.side_effect = ["window id # 0x123", "other app"]
+        self.assertIsNone(helper.active_kiosk(Path("/tmp/kiosk")))
+
+    @patch.object(helper, "active_kiosk", return_value="0x123")
+    @patch.object(helper.ctypes, "CDLL")
+    @patch.object(helper, "xprop", return_value="_NET_WM_STATE_HIDDEN")
+    def test_minimize_and_verify(self, prop, library, active):
+        self.assertTrue(helper.minimize_kiosk(Path("/tmp/kiosk")))
+        x11 = library.return_value
+        x11.XIconifyWindow.assert_called_once_with(x11.XOpenDisplay.return_value, 0x123,
+                                                    x11.XDefaultScreen.return_value)
+        x11.XCloseDisplay.assert_called_once()
+        state = "OBD2 Dashboard _NET_WM_STATE_HIDDEN _NET_WM_STATE_FULLSCREEN"
+        self.assertEqual(kiosk.window_summary(state), ("dashboard", False))
+
+
 class PanelTest(unittest.TestCase):
     big = "HDMI-1 connected primary 2560x1440+0+0 (normal)\n   2560x1440 59.95*+\n"
     inactive = "HDMI-2 connected (normal)\n   1920x720 59.55 +\n"

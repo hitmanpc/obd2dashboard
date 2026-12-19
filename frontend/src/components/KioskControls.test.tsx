@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import KioskControls from './KioskControls';
 
 const originalFetch = window.fetch;
@@ -36,12 +36,12 @@ test('mouse or touch reveals controls for five seconds after the last interactio
 });
 
 test('the shortcut requires confirmation, cancel sends nothing and failure permits retry', async () => {
-  window.fetch = jest.fn().mockResolvedValueOnce({ status: 503 }).mockResolvedValue({ status: 202 });
+  window.fetch = jest.fn().mockResolvedValueOnce({ status: 404 }).mockResolvedValueOnce({ status: 503 }).mockResolvedValue({ status: 202 });
   render(<KioskControls />);
   fireEvent.keyDown(window, { code: 'KeyD', ctrlKey: true, altKey: true });
   act(() => jest.advanceTimersByTime(6000));
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-  expect(window.fetch).not.toHaveBeenCalled();
+  expect(window.fetch).toHaveBeenCalledTimes(1); // Read-only capability check.
   fireEvent.click(screen.getByRole('button', { name: 'Kiosk settings' }));
   fireEvent.click(screen.getByRole('button', { name: 'Exit to desktop' }));
   expect(await screen.findByRole('alert')).toBeVisible();
@@ -51,4 +51,19 @@ test('the shortcut requires confirmation, cancel sends nothing and failure permi
   expect(await screen.findByRole('button', { name: 'Exiting…' })).toBeDisabled();
   act(() => jest.advanceTimersByTime(10000));
   expect(screen.getByRole('button', { name: 'Exit to desktop' })).toBeEnabled();
+});
+
+test('Show desktop minimizes without stopping the emulator and closes settings on success', async () => {
+  window.fetch = jest.fn().mockResolvedValueOnce({ status: 204 })
+    .mockResolvedValueOnce({ status: 503 }).mockResolvedValueOnce({ status: 204 });
+  render(<KioskControls />);
+  fireEvent.keyDown(window, { code: 'KeyD', ctrlKey: true, altKey: true });
+  const button = await screen.findByRole('button', { name: 'Show desktop' });
+  fireEvent.click(button);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not minimize');
+  fireEvent.click(button);
+  expect(window.fetch).toHaveBeenLastCalledWith('http://127.0.0.1:3081/show-desktop',
+    expect.objectContaining({ method: 'POST', body: 'minimize' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(window.fetch).not.toHaveBeenCalledWith('http://127.0.0.1:3081/desktop', expect.anything());
 });

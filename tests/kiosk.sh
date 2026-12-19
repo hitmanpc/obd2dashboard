@@ -52,6 +52,7 @@ chmod +x "$sandbox/systemd-run"
 chmod +x "$sandbox/curl" "$sandbox/chromium" "$sandbox/sleep"
 ln -s /bin/touch "$sandbox/touch"
 ln -s /bin/true "$sandbox/true"
+ln -s /bin/true "$sandbox/xprop"
 ln -s /bin/cat "$sandbox/cat"
 export PATH="$sandbox"
 if bash kiosk.sh install; then exit 1; fi
@@ -120,6 +121,14 @@ assert request(local, "km/h") == (200, b"km/h")
 assert request(local, "bad")[0] == 400
 assert request("http://example.com", "mph")[0] == 403
 assert request(local) == (200, b"km/h")
+assert request("http://example.com", "minimize", "/show-desktop")[0] == 403
+if sys.argv[1] == "x11":
+    assert request(local, None, "/show-desktop")[0] == 204
+    assert request(local, "bad", "/show-desktop")[0] == 400
+    # The mock xprop returns no active window. Never fall through to exit.
+    assert request(local, "minimize", "/show-desktop")[0] == 503
+else:
+    assert request(local, None, "/show-desktop")[0] == 503
 assert request(local, None, "/desktop")[0] == 400
 assert request("http://example.com", "exit-emulator", "/desktop")[0] == 403
 assert request(local, "wrong-command", "/desktop")[0] == 400

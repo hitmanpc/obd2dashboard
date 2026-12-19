@@ -6,11 +6,30 @@ interface Props {
   onGaugeTest?: () => void;
 }
 
+const helper = 'http://127.0.0.1:3081';
+
 export default function KioskControls({ testing, onGaugeTest }: Props) {
   const [visible, setVisible] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState(false);
+  const [canMinimize, setCanMinimize] = useState(false);
+  const [pending, setPending] = useState<'show-desktop' | 'desktop' | null>(null);
+  const [error, setError] = useState('');
+  const sending = pending !== null;
   const dialog = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    // Only the updated X11 launcher exposes temporary desktop access.
+    const controller = new AbortController();
+    async function checkSupport() {
+      try {
+        const response = await fetch(helper + '/show-desktop', { signal: controller.signal });
+        if (response.status === 204) setCanMinimize(true);
+      } catch {
+        // Older launchers still support Exit to desktop.
+      }
+    }
+    checkSupport();
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     let hide: number;
@@ -50,27 +69,34 @@ export default function KioskControls({ testing, onGaugeTest }: Props) {
   // The helper acknowledges the job before the supervisor shuts down.
   // If the desktop operation fails, leave the user a way to retry.
   useEffect(() => {
-    if (!sending) return;
+    if (pending !== 'desktop') return;
     const retry = window.setTimeout(() => {
-      setSending(false);
-      setError(true);
+      setPending(null);
+      setError('Could not exit. Check the kiosk launcher or use the desktop workflow.');
     }, 10000);
     return () => window.clearTimeout(retry);
-  }, [sending]);
+  }, [pending]);
 
-  async function exit() {
-    setSending(true);
-    setError(false);
+  async function request(action: 'show-desktop' | 'desktop') {
+    setPending(action);
+    setError('');
+    const minimize = action === 'show-desktop';
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 5000);
     try {
-      const response = await fetch('http://127.0.0.1:3081/desktop', {
-        method: 'POST', body: 'exit-emulator', signal: controller.signal,
+      const response = await fetch(helper + '/' + action, {
+        method: 'POST', body: minimize ? 'minimize' : 'exit-emulator', signal: controller.signal,
       });
-      if (response.status !== 202) throw new Error();
+      if (response.status !== (minimize ? 204 : 202)) throw new Error();
+      if (minimize) {
+        setPending(null);
+        dialog.current?.close();
+      }
     } catch {
-      setSending(false);
-      setError(true);
+      setPending(null);
+      setError(minimize
+        ? 'Could not minimize the dashboard. Select the kiosk window and try again.'
+        : 'Could not exit. Check the kiosk launcher or use the desktop workflow.');
     } finally {
       window.clearTimeout(timeout);
     }
@@ -81,8 +107,14 @@ export default function KioskControls({ testing, onGaugeTest }: Props) {
       aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>⚙</button>}
     <dialog className="kiosk-dialog" ref={dialog} aria-labelledby="kiosk-question"
       onCancel={event => { if (sending) event.preventDefault(); }}
-      onClose={() => setError(false)}>
+      onClose={() => setError('')}>
       <h2 id="kiosk-question">Kiosk settings</h2>
+      {canMinimize && <>
+        <p>Keep the dashboard running. Return with Alt+Tab or the taskbar.</p>
+        <button disabled={sending} onClick={() => request('show-desktop')}>
+          {pending === 'show-desktop' ? 'Minimizing…' : 'Show desktop'}
+        </button>
+      </>}
       {onGaugeTest && <>
         <p>Preview simulated gauges, shifts and warnings on this screen for one minute.</p>
         <button disabled={sending} onClick={() => {
@@ -92,10 +124,10 @@ export default function KioskControls({ testing, onGaugeTest }: Props) {
       </>}
       <h3>Exit to desktop?</h3>
       <p>This stops the emulator and takes the dashboard offline for all browsers.</p>
-      {error && <p role="alert">Could not exit. Check the kiosk launcher or use the desktop workflow.</p>}
+      {error && <p role="alert">{error}</p>}
       <div>
         <button disabled={sending} onClick={() => dialog.current?.close()}>Cancel</button>
-        <button disabled={sending} onClick={exit}>{sending ? 'Exiting…' : 'Exit to desktop'}</button>
+        <button disabled={sending} onClick={() => request('desktop')}>{pending === 'desktop' ? 'Exiting…' : 'Exit to desktop'}</button>
       </div>
     </dialog>
   </>;
