@@ -106,11 +106,12 @@ test('Show desktop releases modal focus before the helper replies', async ({ pag
     route.continue({ url: route.request().url().replace(':3000/', ':8135/') }));
   await page.route('http://127.0.0.1:3081/**', route => route.abort());
   const headers = { 'Access-Control-Allow-Origin': 'http://127.0.0.1:3000' };
+  let status = 204;
   let respond;
   const pending = new Promise(resolve => { respond = resolve; });
   await page.route('http://127.0.0.1:3081/show-desktop', async route => {
     if (route.request().method() === 'POST') await pending;
-    await route.fulfill({ status: 204, headers });
+    await route.fulfill({ status, headers });
   });
   await page.routeWebSocket('**/ws', client => client.send(JSON.stringify({
     Source: 'simulated', SpeedUnit: 'mph', Speed: '42', RPM: '2260',
@@ -126,4 +127,10 @@ test('Show desktop releases modal focus before the helper replies', async ({ pag
   respond();
   await expect(gear).toBeVisible();
   await expect(page.locator('dialog')).toBeHidden();
+  status = 503;
+  await gear.click();
+  await page.getByRole('button', { name: 'Show desktop' }).click();
+  const failure = page.locator('dialog [role="alert"]');
+  await expect(failure).toContainText('Could not minimize');
+  await expect(failure).toBeInViewport();
 });

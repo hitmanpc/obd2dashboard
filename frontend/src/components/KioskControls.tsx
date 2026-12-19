@@ -110,6 +110,7 @@ export default function KioskControls({ testing, onGaugeTest }: Props) {
       onCancel={event => { if (sending) event.preventDefault(); }}
       onClose={() => { if (!dialog.current?.open) setError(''); }}>
       <h2 id="kiosk-question">Kiosk settings</h2>
+      {error && <p role="alert">{error}</p>}
       {canMinimize && <>
         <p>Keep the dashboard running. Return with Alt+Tab or the taskbar.</p>
         <button disabled={sending} onClick={() => request('show-desktop')}>
@@ -125,7 +126,6 @@ export default function KioskControls({ testing, onGaugeTest }: Props) {
       </>}
       <h3>Exit to desktop?</h3>
       <p>This stops the emulator and takes the dashboard offline for all browsers.</p>
-      {error && <p role="alert">{error}</p>}
       <div>
         <button disabled={sending} onClick={() => dialog.current?.close()}>Cancel</button>
         <button disabled={sending} onClick={() => request('desktop')}>{pending === 'desktop' ? 'Exiting…' : 'Exit to desktop'}</button>
