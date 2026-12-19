@@ -129,15 +129,27 @@ def x11_windows(display):
         summary = window_summary(props)
         if summary:
             pid = re.search(r"_NET_WM_PID.*= (\d+)", props)
-            yield (*summary, bool(active and active[1] == window), int(pid[1]) if pid else None)
+            yield (*summary, bool(active and active[1] == window), int(pid[1]) if pid else None, window)
+
+
+def window_geometry(report):
+    fields = ("Width", "Height", "Absolute upper-left X", "Absolute upper-left Y")
+    return tuple(int(re.search(re.escape(field) + r":\s*(-?\d+)", report)[1]) for field in fields)
 
 
 def x11_window(display, owner):
     if not shutil.which("xprop"):
         print("xprop unavailable. Could not check the X11 window.")
         return False
-    for kind, fullscreen, _, pid in x11_windows(display):
+    for kind, fullscreen, _, pid, window in x11_windows(display):
         if pid == owner and kind == "dashboard" and fullscreen:
+            if (HOME / ".local/lib/obd2dashboard/wisecoco.py").is_file():
+                from wisecoco import layout
+                target, pending = layout(output("xrandr", "--display", display, "--current"))
+                actual = window_geometry(output("xwininfo", "-display", display, "-id", window))
+                print("HDMI-2 target and actual dashboard (width, height, x, y):", target, actual)
+                if pending or actual != target:
+                    return False
             print(f"OBD2 Dashboard fullscreen window confirmed on {display}.")
             return True
     return False
@@ -232,7 +244,15 @@ def diagnostics():
 
 def main(operation):
     sessions = list(desktops())
-    subprocess.run(["bash", "kiosk.sh", "status"], check=True)
+    if operation == "configure-wisecoco":
+        if len(sessions) != 1 or sessions[0]["Type"] != "x11":
+            raise SystemExit("Expected one active physical X11 session.")
+        display_options(sessions[0], RUNTIME)
+        os.environ.update(DISPLAY=sessions[0]["Display"], XAUTHORITY=str(HOME / ".Xauthority"))
+        subprocess.run([sys.executable, "wisecoco.py", "install"], check=True)
+        print(output("xrandr", "--listactivemonitors"))
+        return
+    subprocess.run(["bash", "kiosk.sh", "status"], check=operation != "status")
     runtime = RUNTIME
     print("Local Wayland sockets:", sum(p.is_socket() for p in runtime.glob("wayland-*")))
     for name in ("labwc", "wayfire", "lxsession", "Xwayland"):
@@ -269,7 +289,7 @@ def main(operation):
                 raise SystemExit("Physical X11 display is not accessible to the desktop user.")
             print(result.stdout.strip())
         if shutil.which("xprop"):
-            for kind, fullscreen, focused, pid in x11_windows(display):
+            for kind, fullscreen, focused, pid, _ in x11_windows(display):
                 print(f"X11 {kind} active={focused} fullscreen={fullscreen} "
                       f"kiosk={bool(pid and browser(pid, 'x11'))}")
     browser_status(desktop["Type"])
@@ -291,6 +311,6 @@ def main(operation):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] not in (["start"], ["refresh"], ["status"], ["stop-test"], ["verify"]):
-        raise SystemExit("Usage: python3 verify-kiosk.py start|refresh|status|stop-test|verify")
+    if sys.argv[1:] not in (["configure-wisecoco"], ["start"], ["refresh"], ["status"], ["stop-test"], ["verify"]):
+        raise SystemExit("Usage: python3 verify-kiosk.py configure-wisecoco|start|refresh|status|stop-test|verify")
     main(sys.argv[1])

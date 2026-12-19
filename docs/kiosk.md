@@ -174,3 +174,26 @@ the baseline and two timed samples. Compare connector status, EDID byte
 counts and hashes, and X11 modes (active `*`, preferred `+`). No display
 settings change. These samples describe hot-plug behavior after login.
 They cannot establish which mode was used earlier in boot.
+
+## Wisecoco on HDMI-2 with X11
+
+With the panel connected to the second micro-HDMI port, select
+`configure-wisecoco` in the Pi workflow. It checks for the preferred
+1920×720 at 59.55 Hz mode reported by this controller. It leaves the
+administration display at its existing resolution and places HDMI-2 to the
+right, or at 0,0 when alone. It applies the layout now and installs a
+separate per-user XDG login entry. No boot file edits are needed.
+
+Then run `resume-emulator`. At each browser launch the supervisor checks
+the layout and supplies the panel coordinates to Chromium. With this option
+enabled the X11 kiosk waits if HDMI-2 is missing or has the wrong mode.
+Check `~/.local/state/obd2dashboard/display.log` on failure. The verifier
+uses xwininfo to check the fullscreen window against the actual output.
+For a cable change, return to desktop first and run the setup again
+after connecting the desired displays.
+
+The display configuration persists in desktop mode. To undo it, choose
+`desktop` then `remove-wisecoco`. This removes the managed display helper
+and login entry, leaving the current desktop layout intact. Use desktop
+display settings to change the current session. On Wayland the kiosk
+uses its original compositor-controlled placement.

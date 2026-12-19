@@ -13,6 +13,8 @@ on:
           - test-emulator
           - resume-emulator
           - inspect
+          - configure-wisecoco
+          - remove-wisecoco
           - install-wisecoco-test
           - migrate-emulator
           - restore-tests
@@ -64,6 +66,8 @@ jobs:
           case "$OPERATION" in
             deploy) bash ./deploy-pi.sh ;;
             desktop|test-emulator|resume-emulator) bash ./pi-session.sh "$OPERATION" ;;
+            configure-wisecoco) python3 -u verify-kiosk.py configure-wisecoco ;;
+            remove-wisecoco) python3 wisecoco.py remove ;;
             install-wisecoco-test)
               target="$HOME/wisecoco-test.sh"
               if [[ -L $target || -e $target ]]; then
