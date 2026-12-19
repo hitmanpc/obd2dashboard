@@ -115,7 +115,16 @@ DESKTOP
                 sleep 2
                 continue
             fi
-            "$browser" --ozone-platform="$platform" --user-data-dir="$profile" \
+            placement=()
+            panel="$(dirname "$launcher")/wisecoco.py"
+            if [[ $platform == x11 && -f $panel ]]; then
+                if ! position=$(python3 "$panel" position 2>"$state/display.log"); then
+                    sleep 3
+                    continue
+                fi
+                placement=("--window-position=$position" --window-size=1920,720 --force-device-scale-factor=1)
+            fi
+            "$browser" "${placement[@]}" --ozone-platform="$platform" --user-data-dir="$profile" \
                 --kiosk --incognito --password-store=basic --no-first-run --no-default-browser-check --noerrdialogs \
                 --disable-session-crashed-bubble "$url" 9>&- >"$state/browser.log" 2>&1 &
             child=$!

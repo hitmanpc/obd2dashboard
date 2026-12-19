@@ -73,6 +73,8 @@ for platform in x11 wayland; do
         /bin/ln -s /bin/true "$sandbox/lxsession-xdg-autostart"
         bash kiosk.sh install
     fi
+    panel="$(dirname "$launcher")/wisecoco.py"
+    echo 'print("2560,0")' >"$panel"
     : >"$HOME/launches"
     bash "$launcher" run &
     supervisor=$!
@@ -83,6 +85,11 @@ for platform in x11 wayland; do
     bash kiosk.sh status | grep -q 'supervisor active'
     bash "$launcher" run # No duplicate instance.
     [[ $(grep -c -- "--ozone-platform=$platform" "$HOME/launches") -eq 2 ]]
+    if [[ $platform == x11 ]]; then
+        grep -Fq -- '--window-position=2560,0 --window-size=1920,720' "$HOME/launches"
+    elif grep -Fq -- '--window-position' "$HOME/launches"; then
+        exit 1
+    fi
     grep -Fq 'http://127.0.0.1:3000/?kiosk=1' "$HOME/launches"
     grep -Fq -- '--incognito --password-store=basic' "$HOME/launches"
     grep -Fq -- "/obd2dashboard-kiosk" "$HOME/launches"

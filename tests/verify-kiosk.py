@@ -2,6 +2,7 @@ import importlib.util
 import os
 from pathlib import Path
 import socket
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -9,6 +10,58 @@ from unittest.mock import patch
 spec = importlib.util.spec_from_file_location("kiosk", Path(__file__).resolve().parents[1] / "verify-kiosk.py")
 kiosk = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(kiosk)
+
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import wisecoco
+
+
+class PanelTest(unittest.TestCase):
+    big = "HDMI-1 connected primary 2560x1440+0+0 (normal)\n   2560x1440 59.95*+\n"
+    inactive = "HDMI-2 connected (normal)\n   1920x720 59.55 +\n"
+    active = "HDMI-2 connected 1920x720+2560+0 (normal)\n   1920x720 59.55*+\n"
+
+    def test_dual_and_standalone(self):
+        target, command = wisecoco.layout(self.big + self.inactive)
+        self.assertEqual(target, (1920, 720, 2560, 0))
+        self.assertEqual(command, ["xrandr", "--output", "HDMI-2", "--mode", "1920x720",
+                                   "--rate", "59.55", "--pos", "2560x0"])
+        self.assertEqual(wisecoco.layout(self.big + self.active), (target, []))
+        self.assertEqual(wisecoco.layout("HDMI-1 disconnected\n" + self.active)[1][-1], "0x0")
+        self.assertEqual(wisecoco.layout(self.active.replace("+2560+", "+0+")),
+                         ((1920, 720, 0, 0), []))
+
+    def test_no_match(self):
+        for report in (self.big, self.inactive.replace("+", ""), self.inactive.replace("59.55", "60.00")):
+            with self.assertRaises(ValueError):
+                wisecoco.layout(report)
+
+    def test_install_and_remove(self):
+        with tempfile.TemporaryDirectory() as folder:
+            entry = Path(folder) / "display.desktop"
+            script = Path(folder) / "panel.py"
+            with patch.object(wisecoco, "ENTRY", entry), patch.object(wisecoco, "SCRIPT", script), \
+                    patch.object(wisecoco, "configure", return_value=(1920, 720, 2560, 0)):
+                wisecoco.install()
+                self.assertIn(f'"{script}" login', entry.read_text())
+                wisecoco.install(remove=True)
+                self.assertFalse(entry.exists() or script.exists())
+                entry.write_text("user file")
+                with self.assertRaises(SystemExit):
+                    wisecoco.install()
+                self.assertEqual(entry.read_text(), "user file")
+
+    def test_display_verification(self):
+        props = '_NET_WM_PID(CARDINAL) = 128\nOBD2 Dashboard\n_NET_WM_STATE_FULLSCREEN'
+        with tempfile.TemporaryDirectory() as folder, patch.object(kiosk, "HOME", Path(folder)), \
+                patch.object(kiosk.shutil, "which", return_value="xprop"):
+            installed = Path(folder) / ".local/lib/obd2dashboard/wisecoco.py"
+            installed.parent.mkdir(parents=True)
+            installed.touch()
+            for x, expected in [(0, False), (2560, True)]:
+                info = f"Width: 1920\nHeight: 720\nAbsolute upper-left X: {x}\nAbsolute upper-left Y: 0"
+                with patch.object(kiosk, "output", side_effect=["0x01", props, self.big + self.active, info]):
+                    self.assertEqual(kiosk.x11_window(":0", 128), expected)
 
 
 class KioskTest(unittest.TestCase):
