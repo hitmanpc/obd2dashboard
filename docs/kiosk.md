@@ -155,3 +155,22 @@ system has settled to distinguish startup from steady operation.
 If Docker reports `0B / 0B`, the verifier also sums resident memory (RSS)
 for each container's processes in KiB. This estimate can count shared pages
 more than once and differs from Docker's container memory accounting.
+
+## Capture HDMI modes with a blank screen
+
+Run `install-wisecoco-test` on main in the Pi workflow to copy
+`~/wisecoco-test.sh` without starting the kiosk or running the test.
+The installer refuses to replace a different file or a symlink.
+
+On the working monitor open a Pi desktop terminal and run
+`bash ~/wisecoco-test.sh` without sudo. Have the Wisecoco powered and
+set to HDMI. Press Enter with the original monitor connected. At the
+switch prompt, connect the Wisecoco to the same Pi HDMI port within
+30 seconds. Wait a full minute from the prompt before reconnecting
+the original display. Keep the terminal open throughout.
+
+The script saves a unique `~/wisecoco-test-XXXXXXXX.txt` report with
+the baseline and two timed samples. Compare connector status, EDID byte
+counts and hashes, and X11 modes (active `*`, preferred `+`). No display
+settings change. These samples describe hot-plug behavior after login.
+They cannot establish which mode was used earlier in boot.

@@ -13,6 +13,7 @@ on:
           - test-emulator
           - resume-emulator
           - inspect
+          - install-wisecoco-test
           - migrate-emulator
           - restore-tests
           - install-kiosk
@@ -63,6 +64,20 @@ jobs:
           case "$OPERATION" in
             deploy) bash ./deploy-pi.sh ;;
             desktop|test-emulator|resume-emulator) bash ./pi-session.sh "$OPERATION" ;;
+            install-wisecoco-test)
+              target="$HOME/wisecoco-test.sh"
+              if [[ -L $target || -e $target ]]; then
+                [[ ! -L $target && -f $target ]] && cmp -s wisecoco-test.sh "$target" || {
+                  echo "Refusing to replace existing $target" >&2
+                  exit 1
+                }
+              else
+                (umask 077; set -C; cat wisecoco-test.sh > "$target")
+              fi
+              cmp wisecoco-test.sh "$target"
+              chmod 700 "$target"
+              sha256sum "$target"
+              ;;
             inspect|migrate-emulator|restore-tests) bash ./migrate-pi.sh "$OPERATION" ;;
             install-kiosk) bash ./kiosk.sh install && bash ./kiosk.sh status ;;
             kiosk-status) python3 -u verify-kiosk.py status ;;
