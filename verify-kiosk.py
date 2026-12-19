@@ -231,6 +231,12 @@ def diagnostics():
     print("X11 tools available:", [tool for tool in ("xprop", "xrandr", "xwininfo") if shutil.which(tool)])
     print("Display manager state:", subprocess.run(
         ["systemctl", "is-active", "display-manager"], capture_output=True, text=True).stdout.strip())
+    # Report only the response code, never request headers or raw log lines.
+    requests = STATE / "unit.log"
+    if requests.is_file():
+        statuses = re.findall(r'"POST /show-desktop HTTP/1\.[01]" (\d{3}) ', requests.read_text(errors="replace"))
+        if statuses:
+            print("Last Show desktop HTTP status:", statuses[-1])
     log = STATE / "browser.log"
     if log.is_file():
         text = log.read_text(errors="replace").lower()

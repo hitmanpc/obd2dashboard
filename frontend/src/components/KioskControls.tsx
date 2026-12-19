@@ -81,6 +81,9 @@ export default function KioskControls({ testing, onGaugeTest }: Props) {
     setPending(action);
     setError('');
     const minimize = action === 'show-desktop';
+    // Closing a modal restores focus to the gear. Finish that before X11
+    // hides Chromium so the click cannot bring the window back up.
+    if (minimize) dialog.current?.close();
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 5000);
     try {
@@ -88,12 +91,10 @@ export default function KioskControls({ testing, onGaugeTest }: Props) {
         method: 'POST', body: minimize ? 'minimize' : 'exit-emulator', signal: controller.signal,
       });
       if (response.status !== (minimize ? 204 : 202)) throw new Error();
-      if (minimize) {
-        setPending(null);
-        dialog.current?.close();
-      }
+      if (minimize) setPending(null);
     } catch {
       setPending(null);
+      if (minimize && !dialog.current?.open) dialog.current?.showModal();
       setError(minimize
         ? 'Could not minimize the dashboard. Select the kiosk window and try again.'
         : 'Could not exit. Check the kiosk launcher or use the desktop workflow.');
@@ -103,11 +104,11 @@ export default function KioskControls({ testing, onGaugeTest }: Props) {
   }
 
   return <>
-    {visible && <button className="kiosk-settings" aria-label="Kiosk settings"
+    {visible && pending !== 'show-desktop' && <button className="kiosk-settings" aria-label="Kiosk settings"
       aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>⚙</button>}
     <dialog className="kiosk-dialog" ref={dialog} aria-labelledby="kiosk-question"
       onCancel={event => { if (sending) event.preventDefault(); }}
-      onClose={() => setError('')}>
+      onClose={() => { if (!dialog.current?.open) setError(''); }}>
       <h2 id="kiosk-question">Kiosk settings</h2>
       {canMinimize && <>
         <p>Keep the dashboard running. Return with Alt+Tab or the taskbar.</p>

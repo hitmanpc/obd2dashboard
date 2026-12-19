@@ -26,7 +26,8 @@ class DesktopTest(unittest.TestCase):
     def test_only_active_dedicated_kiosk(self, prop):
         props = f"_NET_WM_PID(CARDINAL) = {os.getpid()}\nOBD2 Dashboard\n_NET_WM_STATE_FULLSCREEN"
         args = ["chromium", "--kiosk", "--ozone-platform=x11", kiosk.URL, "--user-data-dir=/tmp/kiosk"]
-        for command, expected in [(args, "0x123"), (args[:-1], None), (args[2:], None)]:
+        for command, expected in [(args, "0x123"), ([" ".join(args)], "0x123"),
+                                  ([" ".join(args) + "-other"], None), (args[:-1], None), (args[2:], None)]:
             prop.side_effect = ["window id # 0x123", props]
             with patch.object(Path, "read_bytes", return_value="\0".join(command).encode()):
                 self.assertEqual(helper.active_kiosk(Path("/tmp/kiosk")), expected)
@@ -37,11 +38,15 @@ class DesktopTest(unittest.TestCase):
     @patch.object(helper.ctypes, "CDLL")
     @patch.object(helper, "xprop", return_value="_NET_WM_STATE_HIDDEN")
     def test_minimize_and_verify(self, prop, library, active):
-        self.assertTrue(helper.minimize_kiosk(Path("/tmp/kiosk")))
+        with patch.object(helper.time, "sleep"):
+            self.assertTrue(helper.minimize_kiosk(Path("/tmp/kiosk")))
         x11 = library.return_value
         x11.XIconifyWindow.assert_called_once_with(x11.XOpenDisplay.return_value, 0x123,
                                                     x11.XDefaultScreen.return_value)
         x11.XCloseDisplay.assert_called_once()
+        prop.side_effect = ["_NET_WM_STATE_HIDDEN", "_NET_WM_STATE_FULLSCREEN"]
+        with patch.object(helper.time, "sleep"):
+            self.assertFalse(helper.minimize_kiosk(Path("/tmp/kiosk")))
         state = "OBD2 Dashboard _NET_WM_STATE_HIDDEN _NET_WM_STATE_FULLSCREEN"
         self.assertEqual(kiosk.window_summary(state), ("dashboard", False))
 

@@ -99,3 +99,31 @@ test('Wisecoco kiosk gauge test at 1920x720', async ({ page }) => {
   send();
   await expect(page.getByLabel('Speed 42 miles per hour')).toHaveCount(1);
 });
+
+test('Show desktop releases modal focus before the helper replies', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 720 });
+  await page.route('http://127.0.0.1:3000/**', route =>
+    route.continue({ url: route.request().url().replace(':3000/', ':8135/') }));
+  await page.route('http://127.0.0.1:3081/**', route => route.abort());
+  const headers = { 'Access-Control-Allow-Origin': 'http://127.0.0.1:3000' };
+  let respond;
+  const pending = new Promise(resolve => { respond = resolve; });
+  await page.route('http://127.0.0.1:3081/show-desktop', async route => {
+    if (route.request().method() === 'POST') await pending;
+    await route.fulfill({ status: 204, headers });
+  });
+  await page.routeWebSocket('**/ws', client => client.send(JSON.stringify({
+    Source: 'simulated', SpeedUnit: 'mph', Speed: '42', RPM: '2260',
+  })));
+  await page.goto('http://127.0.0.1:3000/?kiosk=1');
+  await expect(page.getByRole('status')).toHaveText('Simulated');
+  await page.mouse.move(100, 100);
+  const gear = page.getByRole('button', { name: 'Kiosk settings' });
+  await gear.click();
+  await page.getByRole('button', { name: 'Show desktop' }).click();
+  await expect(page.locator('dialog')).toBeHidden();
+  await expect(gear).toBeHidden();
+  respond();
+  await expect(gear).toBeVisible();
+  await expect(page.locator('dialog')).toBeHidden();
+});

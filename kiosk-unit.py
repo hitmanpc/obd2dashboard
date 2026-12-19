@@ -3,6 +3,7 @@
 import ctypes
 import os
 import re
+import shlex
 import shutil
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -33,7 +34,13 @@ def active_kiosk(profile):
     proc = Path("/proc") / owner[1]
     if proc.stat().st_uid != os.getuid():
         return None
-    args = (proc / "cmdline").read_bytes().decode(errors="replace").split("\0")
+    args = (proc / "cmdline").read_bytes().decode(errors="replace").rstrip("\0").split("\0")
+    # Chromium can rewrite argv as a single process title on the Pi.
+    if len(args) == 1:
+        try:
+            args = shlex.split(args[0])
+        except ValueError:
+            return None
     if all(flag in args for flag in ("--kiosk", "--ozone-platform=x11", ORIGIN + "/?kiosk=1",
                                      "--user-data-dir=" + str(profile))):
         return window
@@ -59,9 +66,11 @@ def minimize_kiosk(profile):
             return False
     finally:
         x11.XCloseDisplay(display)
+    # A brief hidden state during a focus change is not a successful minimize.
     for _ in range(10):
         if "_NET_WM_STATE_HIDDEN" in xprop("-id", window, "_NET_WM_STATE"):
-            return True
+            time.sleep(0.6)
+            return "_NET_WM_STATE_HIDDEN" in xprop("-id", window, "_NET_WM_STATE")
         time.sleep(0.05)
     return False
 
