@@ -100,8 +100,7 @@ const MustangDashboard: React.FC<Props> = ({ data, speedUnit, isStale }) => {
       Simulated · {alerts.join(' · ')}
     </div>}
     <svg id={id("dashboard")} viewBox="0 0 1920 720" preserveAspectRatio="xMidYMid meet"
-         role="img" aria-labelledby={id("dashTitle")} aria-describedby={id("dashDesc")}>
-      <title id={id("dashTitle")}>Mustang digital dashboard</title>
+         role="img" aria-label="Mustang digital dashboard" aria-describedby={id("dashDesc")}>
       <desc id={id("dashDesc")}>{summary}</desc>
 
       <defs>

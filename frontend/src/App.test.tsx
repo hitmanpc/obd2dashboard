@@ -58,6 +58,8 @@ describe('MustangDashboard', () => {
     expect(screen.getByRole('img', { name: 'Mustang digital dashboard' }))
       .toHaveAttribute('viewBox', '0 0 1920 720');
     expect(container.querySelectorAll('svg')).toHaveLength(1);
+    // Chromium keeps native SVG tooltips visible even with a hidden kiosk cursor.
+    expect(container.querySelector('svg title, svg[title], svg [title]')).toBeNull();
     expect(screen.getByText('RPM x 1000')).toBeInTheDocument();
     expect(screen.getByText('GEAR')).toBeInTheDocument();
     expect(screen.getByText('TRANS TEMP')).toBeInTheDocument();
