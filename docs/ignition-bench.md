@@ -8,6 +8,13 @@ OFF. Use the on-screen keys to test the individual positions.
 
 ## Try it without hardware
 
+After deployment, select `start-ignition-demo` in the manual Pi workflow
+on main. It starts the user service and checks two switch transitions.
+Choose `stop-ignition-demo` to stop it. The service stays off after reboot.
+These workflow operations never request GPIO mode.
+
+### Alternative local setup
+
 After installing the dashboard revision that includes **Use bench switch**,
 run the following from the Pi desktop as the kiosk user. The example
 assumes the existing checkout at `~/Documents/obd2dashboard`.
