@@ -66,6 +66,14 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(wisecoco.layout(self.active.replace("+2560+", "+0+")),
                          ((1920, 720, 0, 0), []))
 
+    def test_active_panel_requires_current_preferred_mode(self):
+        self.assertEqual(wisecoco.active_panel(self.active.replace("+2560+", "+0+")), (1920, 720, 0, 0))
+        for report in (self.big, self.inactive, self.active.replace("*", ""),
+                       self.active.replace("+\n", "\n"), self.active.replace("59.55", "60.00"),
+                       self.active.replace("1920x720+", "1280x720+")):
+            with self.assertRaises(ValueError):
+                wisecoco.active_panel(report)
+
     def test_no_match(self):
         for report in (self.big, self.inactive.replace("+", ""), self.inactive.replace("59.55", "60.00")):
             with self.assertRaises(ValueError):
@@ -95,8 +103,10 @@ class PanelTest(unittest.TestCase):
             installed.touch()
             for x, expected in [(0, False), (2560, True)]:
                 info = f"Width: 1920\nHeight: 720\nAbsolute upper-left X: {x}\nAbsolute upper-left Y: 0"
-                with patch.object(kiosk, "output", side_effect=["0x01", props, self.big + self.active, info]):
-                    self.assertEqual(kiosk.x11_window(":0", 128), expected)
+                # Switching off HDMI-1 can leave HDMI-2 at its original offset.
+                for first in (self.big, "HDMI-1 disconnected\n"):
+                    with patch.object(kiosk, "output", side_effect=["0x01", props, first + self.active, info]):
+                        self.assertEqual(kiosk.x11_window(":0", 128), expected)
 
 
 class KioskTest(unittest.TestCase):

@@ -14,8 +14,8 @@ ENTRY = HOME / ".config/autostart/obd2dashboard-display.desktop"
 MARKER = "# Managed by obd2dashboard wisecoco.py"
 
 
-def layout(report):
-    """Return the target rectangle and a command affecting only HDMI-2."""
+def panel_state(report):
+    """Read the current panel and the right edge of other connected outputs."""
     outputs = {}
     for block in re.split(r"(?=^\S)", report, flags=re.M):
         header = re.match(r"(\S+) connected\b(?: primary)?(?: (\d+)x(\d+)\+(\d+)\+(\d+))?", block)
@@ -29,8 +29,23 @@ def layout(report):
         raise ValueError("HDMI-2 does not prefer 1920x720 at 59.55 Hz.")
     x = max((int(g[0]) + int(g[2]) for name, (g, _) in outputs.items()
              if name != "HDMI-2" and g[0]), default=0)
+    rectangle = tuple(map(int, current)) if current[0] and "*" in mode[1] else None
+    return rectangle, x
+
+
+def active_panel(report):
+    """Verify the running layout without predicting the next login position."""
+    current, _ = panel_state(report)
+    if not current or current[:2] != (1920, 720):
+        raise ValueError("HDMI-2 is not active at 1920x720 at 59.55 Hz.")
+    return current
+
+
+def layout(report):
+    """Return the target rectangle and a command affecting only HDMI-2."""
+    current, x = panel_state(report)
     target = (1920, 720, x, 0)
-    if current == tuple(map(str, target)) and "*" in mode[1]:
+    if current == target:
         return target, []
     return target, ["xrandr", "--output", "HDMI-2", "--mode", "1920x720",
                     "--rate", "59.55", "--pos", f"{x}x0"]

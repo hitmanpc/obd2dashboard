@@ -229,7 +229,11 @@ Then run `resume-emulator`. At each browser launch the supervisor checks
 the layout and supplies the panel coordinates to Chromium. With this option
 enabled the X11 kiosk waits if HDMI-2 is missing or has the wrong mode.
 Check `~/.local/state/obd2dashboard/display.log` on failure. The verifier
-uses xwininfo to check the fullscreen window against the actual output.
+compares the fullscreen window from xwininfo with the active HDMI-2
+rectangle reported by xrandr. Turning off HDMI-1 can leave HDMI-2 at its
+existing offset until the next launch. Verification accepts that offset
+only when the window matches the active panel at its preferred mode.
+This check does not reposition either display.
 For a cable change, return to desktop first and run the setup again
 after connecting the desired displays.
 

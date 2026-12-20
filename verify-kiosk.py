@@ -144,11 +144,11 @@ def x11_window(display, owner):
     for kind, fullscreen, _, pid, window in x11_windows(display):
         if pid == owner and kind == "dashboard" and fullscreen:
             if (HOME / ".local/lib/obd2dashboard/wisecoco.py").is_file():
-                from wisecoco import layout
-                target, pending = layout(output("xrandr", "--display", display, "--current"))
+                from wisecoco import active_panel
+                target = active_panel(output("xrandr", "--display", display, "--current"))
                 actual = window_geometry(output("xwininfo", "-display", display, "-id", window))
                 print("HDMI-2 target and actual dashboard (width, height, x, y):", target, actual)
-                if pending or actual != target:
+                if actual != target:
                     return False
             print(f"OBD2 Dashboard fullscreen window confirmed on {display}.")
             return True
