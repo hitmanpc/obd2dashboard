@@ -69,3 +69,32 @@ test('Show desktop minimizes without stopping the emulator and closes settings o
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(window.fetch).not.toHaveBeenCalledWith('http://127.0.0.1:3081/desktop', expect.anything());
 });
+
+test('ACC powers the simulated dashboard, cancels OFF and restores after expiry', () => {
+  window.fetch = jest.fn().mockRejectedValue(new Error());
+  render(<KioskControls />);
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  fireEvent.pointerMove(window);
+  click('Kiosk settings');
+  click('Run ignition test');
+  for (const key of ['ACC', 'RUN', 'START', 'RUN', 'ACC']) {
+    click(key);
+    expect(screen.getByRole('status')).toHaveTextContent('Dashboard on');
+  }
+  click('OFF');
+  act(() => jest.advanceTimersByTime(14000));
+  click('OFF');
+  expect(screen.getByRole('status')).toHaveTextContent('in 1 s');
+  click('ACC');
+  act(() => jest.advanceTimersByTime(2000));
+  expect(screen.getByRole('status')).toHaveTextContent('ACC · Dashboard on');
+  fireEvent.change(screen.getByLabelText('Delay'), { target: { value: '5' } });
+  click('OFF');
+  act(() => jest.advanceTimersByTime(5000));
+  expect(screen.getByRole('status')).toHaveTextContent('shutdown complete');
+  click('ACC');
+  expect(screen.getByRole('status')).toHaveTextContent('ACC · Dashboard on');
+  click('End test');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(window.fetch).toHaveBeenCalledTimes(1); // Initial capability check only.
+});
