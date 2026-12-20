@@ -66,6 +66,29 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(wisecoco.layout(self.active.replace("+2560+", "+0+")),
                          ((1920, 720, 0, 0), []))
 
+    def test_swapped_cable_and_stale_desktop(self):
+        first = self.active.replace("HDMI-2", "HDMI-1").replace("+2560+", "+0+")
+        stale = ("HDMI-1 connected primary 2560x1440+0+0 (normal)\n"
+                 "   1920x720 59.55 +\nHDMI-2 disconnected 1920x720+2560+0 (normal)\n")
+        target = (1920, 720, 0, 0)
+        self.assertEqual(wisecoco.layout(stale), (target, [
+            "xrandr", "--output", "HDMI-1", "--mode", "1920x720", "--rate", "59.55",
+            "--pos", "0x0", "--output", "HDMI-2", "--off"]))
+        self.assertEqual(wisecoco.layout(first), (target, []))
+        self.assertEqual(wisecoco.active_panel(first), target)
+        second = self.big.replace("HDMI-1", "HDMI-2")
+        self.assertEqual(wisecoco.layout(first + second)[1][-1], "2560x0")
+        with self.assertRaises(ValueError):
+            wisecoco.layout(first + self.active)
+
+    def test_active_panel_requires_current_preferred_mode(self):
+        self.assertEqual(wisecoco.active_panel(self.active.replace("+2560+", "+0+")), (1920, 720, 0, 0))
+        for report in (self.big, self.inactive, self.active.replace("*", ""),
+                       self.active.replace("+\n", "\n"), self.active.replace("59.55", "60.00"),
+                       self.active.replace("1920x720+", "1280x720+")):
+            with self.assertRaises(ValueError):
+                wisecoco.active_panel(report)
+
     def test_no_match(self):
         for report in (self.big, self.inactive.replace("+", ""), self.inactive.replace("59.55", "60.00")):
             with self.assertRaises(ValueError):
@@ -95,8 +118,10 @@ class PanelTest(unittest.TestCase):
             installed.touch()
             for x, expected in [(0, False), (2560, True)]:
                 info = f"Width: 1920\nHeight: 720\nAbsolute upper-left X: {x}\nAbsolute upper-left Y: 0"
-                with patch.object(kiosk, "output", side_effect=["0x01", props, self.big + self.active, info]):
-                    self.assertEqual(kiosk.x11_window(":0", 128), expected)
+                # Switching off HDMI-1 can leave HDMI-2 at its original offset.
+                for first in (self.big, "HDMI-1 disconnected\n"):
+                    with patch.object(kiosk, "output", side_effect=["0x01", props, first + self.active, info]):
+                        self.assertEqual(kiosk.x11_window(":0", 128), expected)
 
 
 class KioskTest(unittest.TestCase):
