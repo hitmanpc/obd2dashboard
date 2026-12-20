@@ -1,0 +1,6 @@
+[Unit]
+Description=OBD2 Dashboard bench switch monitor (simulation only)
+
+[Service]
+ExecStart=/usr/bin/python3 %h/Documents/obd2dashboard/ignition_bench.py
+NoNewPrivileges=yes
