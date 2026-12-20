@@ -98,3 +98,39 @@ test('ACC powers the simulated dashboard, cancels OFF and restores after expiry'
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(window.fetch).toHaveBeenCalledTimes(1); // Initial capability check only.
 });
+
+test('bench OFF counts down once, ON restores, and a lost monitor releases the display', async () => {
+  let state = 'OFF';
+  window.fetch = jest.fn().mockResolvedValueOnce({ status: 404 })
+    .mockImplementation(async () => ({ ok: true, text: async () => state }));
+  render(<KioskControls />);
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  fireEvent.pointerMove(window);
+  click('Kiosk settings');
+  click('Run ignition test');
+  fireEvent.change(screen.getByLabelText('Delay'), { target: { value: '5' } });
+  click('Use bench switch');
+  const tick = async (ms: number) => act(async () => { jest.advanceTimersByTime(ms); });
+  await tick(0);
+  await tick(1000);
+  await tick(4000);
+  expect(screen.getByRole('status')).toHaveTextContent('shutdown complete');
+  state = 'ON';
+  await tick(250);
+  expect(screen.getByRole('status')).toHaveTextContent('ON · Dashboard on');
+  state = 'OFF';
+  await tick(250);
+  expect(screen.getByRole('status')).toHaveTextContent('in 5 s');
+  state = 'ON';
+  await tick(250);
+  await tick(5000);
+  expect(screen.getByRole('status')).toHaveTextContent('ON · Dashboard on');
+  state = 'invalid';
+  await tick(250);
+  expect(screen.getByRole('status')).toHaveTextContent('Bench switch unavailable');
+  click('ACC');
+  expect(screen.getByRole('status')).toHaveTextContent('ACC · Dashboard on');
+  const count = (window.fetch as jest.Mock).mock.calls.length;
+  await tick(5000);
+  expect(window.fetch).toHaveBeenCalledTimes(count);
+});

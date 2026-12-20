@@ -43,6 +43,8 @@ only the display. It leaves the Pi, power supplies and data feed running.
 4. Choose **End test** or press Escape. The next test starts in RUN with
    a 15-second delay. Loss of fresh simulated data also ends the test.
 
+See the [bench switch guide](ignition-bench.md) for the optional automatic demo and dry-contact input.
+
 ### Run the one-minute gauge test
 
 On the Wisecoco, move the mouse or tap, open the gear and choose
