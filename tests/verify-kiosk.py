@@ -66,6 +66,21 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(wisecoco.layout(self.active.replace("+2560+", "+0+")),
                          ((1920, 720, 0, 0), []))
 
+    def test_swapped_cable_and_stale_desktop(self):
+        first = self.active.replace("HDMI-2", "HDMI-1").replace("+2560+", "+0+")
+        stale = ("HDMI-1 connected primary 2560x1440+0+0 (normal)\n"
+                 "   1920x720 59.55 +\nHDMI-2 disconnected 1920x720+2560+0 (normal)\n")
+        target = (1920, 720, 0, 0)
+        self.assertEqual(wisecoco.layout(stale), (target, [
+            "xrandr", "--output", "HDMI-1", "--mode", "1920x720", "--rate", "59.55",
+            "--pos", "0x0", "--output", "HDMI-2", "--off"]))
+        self.assertEqual(wisecoco.layout(first), (target, []))
+        self.assertEqual(wisecoco.active_panel(first), target)
+        second = self.big.replace("HDMI-1", "HDMI-2")
+        self.assertEqual(wisecoco.layout(first + second)[1][-1], "2560x0")
+        with self.assertRaises(ValueError):
+            wisecoco.layout(first + self.active)
+
     def test_active_panel_requires_current_preferred_mode(self):
         self.assertEqual(wisecoco.active_panel(self.active.replace("+2560+", "+0+")), (1920, 720, 0, 0))
         for report in (self.big, self.inactive, self.active.replace("*", ""),

@@ -216,21 +216,22 @@ counts and hashes, and X11 modes (active `*`, preferred `+`). No display
 settings change. These samples describe hot-plug behavior after login.
 They cannot establish which mode was used earlier in boot.
 
-## Wisecoco on HDMI-2 with X11
+## Wisecoco on either HDMI port with X11
 
-With the panel connected to the second micro-HDMI port, select
+With the panel connected to either micro-HDMI port, select
 `configure-wisecoco` in the Pi workflow. It checks for the preferred
-1920×720 at 59.55 Hz mode reported by this controller. It leaves the
-administration display at its existing resolution and places HDMI-2 to the
-right, or at 0,0 when alone. It applies the layout now and installs a
+1920×720 at 59.55 Hz mode reported by this controller. Exactly one HDMI
+output must match. A connected administration display keeps its resolution.
+The panel goes to its right, or at 0,0 when alone. A disconnected HDMI
+output that still occupies desktop space is switched off. It applies the layout now and installs a
 separate per-user XDG login entry. No boot file edits are needed.
 
 Then run `resume-emulator`. At each browser launch the supervisor checks
 the layout and supplies the panel coordinates to Chromium. With this option
-enabled the X11 kiosk waits if HDMI-2 is missing or has the wrong mode.
+enabled the X11 kiosk waits if the panel is missing or has the wrong mode.
 Check `~/.local/state/obd2dashboard/display.log` on failure. The verifier
-compares the fullscreen window from xwininfo with the active HDMI-2
-rectangle reported by xrandr. Turning off HDMI-1 can leave HDMI-2 at its
+compares the fullscreen window from xwininfo with the active panel
+rectangle reported by xrandr. Turning off the other monitor can leave the panel at its
 existing offset until the next launch. Verification accepts that offset
 only when the window matches the active panel at its preferred mode.
 This check does not reposition either display.

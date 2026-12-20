@@ -147,7 +147,7 @@ def x11_window(display, owner):
                 from wisecoco import active_panel
                 target = active_panel(output("xrandr", "--display", display, "--current"))
                 actual = window_geometry(output("xwininfo", "-display", display, "-id", window))
-                print("HDMI-2 target and actual dashboard (width, height, x, y):", target, actual)
+                print("Wisecoco target and actual dashboard (width, height, x, y):", target, actual)
                 if actual != target:
                     return False
             print(f"OBD2 Dashboard fullscreen window confirmed on {display}.")

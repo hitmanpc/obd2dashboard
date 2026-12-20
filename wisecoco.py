@@ -21,34 +21,42 @@ def panel_state(report):
         header = re.match(r"(\S+) connected\b(?: primary)?(?: (\d+)x(\d+)\+(\d+)\+(\d+))?", block)
         if header:
             outputs[header[1]] = (header.groups()[1:], block)
-    if "HDMI-2" not in outputs:
-        raise ValueError("Waiting for the Wisecoco on HDMI-2.")
-    current, modes = outputs["HDMI-2"]
-    mode = re.search(r"^\s+1920x720\s+59\.55([*+ ]*)", modes, re.M)
-    if not mode or "+" not in mode[1]:
-        raise ValueError("HDMI-2 does not prefer 1920x720 at 59.55 Hz.")
+    matches = []
+    for name in ("HDMI-1", "HDMI-2"):
+        if name in outputs:
+            current, modes = outputs[name]
+            mode = re.search(r"^\s+1920x720\s+59\.55([*+ ]*)", modes, re.M)
+            if mode and "+" in mode[1]:
+                matches.append((name, current, mode[1]))
+    if len(matches) != 1:
+        raise ValueError("Expected one HDMI display preferring 1920x720 at 59.55 Hz.")
+    panel, current, flags = matches[0]
     x = max((int(g[0]) + int(g[2]) for name, (g, _) in outputs.items()
-             if name != "HDMI-2" and g[0]), default=0)
-    rectangle = tuple(map(int, current)) if current[0] and "*" in mode[1] else None
-    return rectangle, x
+             if name != panel and g[0]), default=0)
+    rectangle = tuple(map(int, current)) if current[0] and "*" in flags else None
+    return panel, rectangle, x
 
 
 def active_panel(report):
     """Verify the running layout without predicting the next login position."""
-    current, _ = panel_state(report)
+    panel, current, _ = panel_state(report)
     if not current or current[:2] != (1920, 720):
-        raise ValueError("HDMI-2 is not active at 1920x720 at 59.55 Hz.")
+        raise ValueError(f"{panel} is not active at 1920x720 at 59.55 Hz.")
     return current
 
 
 def layout(report):
-    """Return the target rectangle and a command affecting only HDMI-2."""
-    current, x = panel_state(report)
+    """Set the panel mode and remove stale geometry on an unplugged port."""
+    panel, current, x = panel_state(report)
     target = (1920, 720, x, 0)
-    if current == target:
-        return target, []
-    return target, ["xrandr", "--output", "HDMI-2", "--mode", "1920x720",
-                    "--rate", "59.55", "--pos", f"{x}x0"]
+    args = []
+    if current != target:
+        args.extend(["--output", panel, "--mode", "1920x720",
+                     "--rate", "59.55", "--pos", f"{x}x0"])
+    other = "HDMI-2" if panel == "HDMI-1" else "HDMI-1"
+    if re.search(rf"^{other} disconnected (?:primary )?\d+x\d+\+", report, re.M):
+        args.extend(["--output", other, "--off"])
+    return target, ["xrandr", *args] if args else []
 
 
 def query():
@@ -62,7 +70,7 @@ def configure():
         subprocess.run(command, check=True, timeout=8)
         target, pending = query()
         if pending:
-            raise ValueError("HDMI-2 did not retain its requested mode.")
+            raise ValueError("Wisecoco did not retain its requested mode.")
     return target
 
 
@@ -77,7 +85,7 @@ def install(remove=False):
         return
     if not re.fullmatch(r"/[a-zA-Z0-9._/ -]+", str(HOME)):
         raise SystemExit("Unsupported desktop path")
-    print("HDMI-2 width, height, x, y:", configure())
+    print("Wisecoco width, height, x, y:", configure())
     SCRIPT.parent.mkdir(parents=True, exist_ok=True)
     ENTRY.parent.mkdir(parents=True, exist_ok=True)
     SCRIPT.write_bytes(Path(__file__).read_bytes())
