@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import IgnitionTest from './IgnitionTest';
 import './KioskControls.css';
 
 interface Props {
@@ -9,6 +10,7 @@ interface Props {
 const helper = 'http://127.0.0.1:3081';
 
 export default function KioskControls({ testing, onGaugeTest }: Props) {
+  const [ignition, setIgnition] = useState(false);
   const [visible, setVisible] = useState(false);
   const [canMinimize, setCanMinimize] = useState(false);
   const [pending, setPending] = useState<'show-desktop' | 'desktop' | null>(null);
@@ -108,7 +110,13 @@ export default function KioskControls({ testing, onGaugeTest }: Props) {
       aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>⚙</button>}
     <dialog className="kiosk-dialog" ref={dialog} aria-labelledby="kiosk-question"
       onCancel={event => { if (sending) event.preventDefault(); }}
-      onClose={() => { if (!dialog.current?.open) setError(''); }}>
+      onClose={() => {
+        if (!dialog.current?.open) {
+          setError('');
+          setIgnition(false);
+        }
+      }}>
+      {ignition ? <IgnitionTest finish={() => dialog.current?.close()} /> : <>
       <h2 id="kiosk-question">Kiosk settings</h2>
       {error && <p role="alert">{error}</p>}
       {canMinimize && <>
@@ -124,12 +132,15 @@ export default function KioskControls({ testing, onGaugeTest }: Props) {
           dialog.current?.close();
         }}>{testing ? 'Stop gauge test' : 'Run gauge test'}</button>
       </>}
+      <button className="ignition-launch" disabled={sending || testing}
+        onClick={() => setIgnition(true)}>Run ignition test</button>
       <h3>Exit to desktop?</h3>
       <p>This stops the emulator and takes the dashboard offline for all browsers.</p>
       <div>
         <button disabled={sending} onClick={() => dialog.current?.close()}>Cancel</button>
         <button disabled={sending} onClick={() => request('desktop')}>{pending === 'desktop' ? 'Exiting…' : 'Exit to desktop'}</button>
       </div>
+      </>}
     </dialog>
   </>;
 }

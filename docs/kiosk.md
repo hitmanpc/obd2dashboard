@@ -29,6 +29,20 @@ After a power loss or forced cancellation during a temporary test, select
 `desktop` again to complete cleanup. For boot testing, use `resume-emulator`
 before the reboot and `verify-kiosk` afterwards, before manual intervention.
 
+### Test ignition positions
+
+With fresh simulated data on the local kiosk, open the gear and choose
+**Run ignition test**. Stop any gauge test first. The simulator changes
+only the display. It leaves the Pi, power supplies and data feed running.
+
+1. Select **ACC**, **RUN**, **START** and **RUN**. The cluster should stay on.
+2. Choose a delay (5, 15, 30 or 60 seconds). **OFF** dims the cluster and
+   begins the countdown. Select **ACC** before expiry to cancel it.
+3. Select **OFF** again and let the timer expire. The cluster goes black
+   while the controls stay visible. **ACC**, **RUN** or **START** restores it.
+4. Choose **End test** or press Escape. The next test starts in RUN with
+   a 15-second delay. Loss of fresh simulated data also ends the test.
+
 ### Run the one-minute gauge test
 
 On the Wisecoco, move the mouse or tap, open the gear and choose

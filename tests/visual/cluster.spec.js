@@ -134,3 +134,42 @@ test('Show desktop releases modal focus before the helper replies', async ({ pag
   await expect(failure).toContainText('Could not minimize');
   await expect(failure).toBeInViewport();
 });
+
+test('Wisecoco ACC simulation restores the display and stops on stale data', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 720 });
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+  await page.route('http://127.0.0.1:3000/**', route =>
+    route.continue({ url: route.request().url().replace(':3000/', ':8135/') }));
+  await page.route('http://127.0.0.1:3081/**', route => route.fulfill({
+    status: 204, headers: { 'Access-Control-Allow-Origin': 'http://127.0.0.1:3000' },
+  }));
+  let socket;
+  const send = () => socket.send(JSON.stringify({
+    Source: 'simulated', SpeedUnit: 'mph', Speed: '42', RPM: '2260',
+  }));
+  await page.routeWebSocket('**/ws', client => { socket = client; send(); });
+  await page.goto('http://127.0.0.1:3000/?kiosk=1');
+  await expect(page.getByRole('status')).toHaveText('Simulated');
+  await page.mouse.move(100, 100);
+  const button = name => page.getByRole('button', { name, exact: true });
+  await button('Kiosk settings').click();
+  await expect(button('Show desktop')).toBeVisible();
+  await expect(button('Exit to desktop')).toBeInViewport({ ratio: 1 });
+  await button('Run ignition test').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Delay').selectOption('5');
+  await button('OFF').click();
+  for (let i = 0; i < 5; i++) {
+    await page.clock.fastForward(1000);
+    send();
+  }
+  await expect(dialog.getByRole('status')).toContainText('shutdown complete');
+  await button('ACC').click();
+  await expect(dialog.getByRole('status')).toHaveText('ACC · Dashboard on');
+  await expect(button('End test')).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByRole('status')).toBeInViewport({ ratio: 1 });
+  await page.clock.fastForward(3100);
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('status')).toHaveText('Stale');
+});
