@@ -27,6 +27,8 @@ internal static class SimulationWarnings
                 alerts.Add((Level.Warning, message));
         }
 
+        // This simulator requires positive RPM to infer a running engine. Live oil pressure
+        // needs independent validation even when the RPM signal is unavailable.
         bool running = fields["Ignition"] == "RUN" && Value("RPM") > 0;
         if (running)
         {
