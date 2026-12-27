@@ -153,3 +153,25 @@ test('night mode survives dashboard reload in the same browser', () => {
   expect(screen.getByRole('main')).toHaveAttribute('data-night', 'false');
   localStorage.removeItem('dashboard-night-mode');
 });
+
+test('uses playback time for shutdown after reload, including pause, fast forward and recovery', () => {
+  function update(SimulationOffSeconds: string, Ignition = 'OFF') {
+    jest.mocked(useWebSocket).mockReturnValue({ ...feed, data: {
+      ...feed.data, SimulationMode: 'shutdown', Ignition, SimulationOffSeconds,
+    } });
+  }
+  update('2.5');
+  const { rerender } = render(<App />);
+  settings();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.queryByRole('switch')).toBeNull();
+  advance(20);
+  expect(screen.getByRole('timer')).toHaveTextContent('Display off in 13 s');
+  update('15');
+  rerender(<App />);
+  expect(screen.getByRole('timer')).toHaveAttribute('data-blank', 'true');
+  update('0', 'ACC');
+  rerender(<App />);
+  expect(screen.queryByRole('timer')).toBeNull();
+  expect(screen.getByRole('switch')).toBeInTheDocument();
+});

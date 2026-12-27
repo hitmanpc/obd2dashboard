@@ -173,3 +173,27 @@ test('Wisecoco ACC simulation restores the display and stops on stale data', asy
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole('status')).toHaveText('Stale');
 });
+
+test('controlled alerts keep the highest priority visible and expose the whole list', async ({ page }) => {
+  let socket;
+  await page.routeWebSocket('**/ws', client => { socket = client; });
+  await page.setViewportSize({ width: 1920, height: 720 });
+  await page.goto('http://127.0.0.1:8135/');
+  await expect.poll(() => !!socket).toBe(true);
+  const send = (alerts) => socket.send(JSON.stringify({
+    Source: 'simulated', SpeedUnit: 'mph', SimulationMode: 'manual', Ignition: 'RUN',
+    Speed: '65', RPM: '2200', Gear: '6', GearSelector: 'D', OilPressure: '34',
+    OilTemp: '208', TransTemp: '256', HeadTemp: '211', ConverterSlip: '0',
+    ConverterLocked: '1', SimulationAlerts: JSON.stringify(alerts),
+  }));
+  send([{ severity: 'advisory', message: 'DTC P0729' },
+    { severity: 'critical', message: 'High transmission temperature' }]);
+  const banner = page.getByRole('alert');
+  await expect(banner).toContainText('High transmission temperature');
+  await checkLayout(page);
+  await page.getByRole('button', { name: 'Show all simulated alerts (2)' }).click();
+  await expect(page.getByRole('dialog')).toContainText('DTC P0729');
+  await page.getByRole('button', { name: 'Close' }).click();
+  send([]);
+  await expect(banner).toHaveCount(0);
+});

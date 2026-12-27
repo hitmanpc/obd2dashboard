@@ -24,6 +24,7 @@ function App(): JSX.Element {
 
   const simulated = isConnected && !isStale && data.Source === 'simulated';
   const remote = simulated && !!data.SimulationMode;
+  const off = remote && data.Ignition === 'OFF';
   const kiosk = simulated && isLocalKiosk(new URL(window.location.href));
   const canTest = kiosk && !remote && data.Speed !== undefined && data.RPM !== undefined;
   const { preview, toggle } = useGaugeTest(canTest, speedUnit);
@@ -31,20 +32,21 @@ function App(): JSX.Element {
   return (
     <main className="dashboard-stage" data-night={night}>
       <MustangDashboard data={preview ?? data} gaugeTest={!!preview} speedUnit={speedUnit} isStale={isStale} />
-      <ControlPanel
-        speedUnit={speedUnit}
-        onToggleSpeedUnit={toggleSpeedUnit}
-        isConnected={isConnected}
-      />
-      <button className="night-toggle" type="button" role="switch" aria-label="Night mode"
-        aria-checked={night} onClick={toggleNight}>
-        <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20">
-          <path d="M21 14A10 10 0 0 1 10 3a9 9 0 1 0 11 11Z" stroke="currentColor"
-            strokeWidth="2" fill={night ? 'currentColor' : 'none'} />
-        </svg>
-      </button>
-      {remote && data.Ignition === 'OFF' && <SimulatedOff />}
-      {kiosk && <KioskControls remote={remote} testing={!!preview} onGaugeTest={canTest ? toggle : undefined} />}
+      {off ? <SimulatedOff key={data.SimulationMode} elapsed={data.SimulationOffSeconds} /> : <>
+        <ControlPanel
+          speedUnit={speedUnit}
+          onToggleSpeedUnit={toggleSpeedUnit}
+          isConnected={isConnected}
+        />
+        <button className="night-toggle" type="button" role="switch" aria-label="Night mode"
+          aria-checked={night} onClick={toggleNight}>
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20">
+            <path d="M21 14A10 10 0 0 1 10 3a9 9 0 1 0 11 11Z" stroke="currentColor"
+              strokeWidth="2" fill={night ? 'currentColor' : 'none'} />
+          </svg>
+        </button>
+        {kiosk && <KioskControls remote={remote} testing={!!preview} onGaugeTest={canTest ? toggle : undefined} />}
+      </>}
     </main>
   );
 }
