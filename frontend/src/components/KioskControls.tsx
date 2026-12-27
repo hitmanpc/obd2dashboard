@@ -4,12 +4,13 @@ import './KioskControls.css';
 
 interface Props {
   testing?: boolean;
+  remote?: boolean;
   onGaugeTest?: () => void;
 }
 
 const helper = 'http://127.0.0.1:3081';
 
-export default function KioskControls({ testing, onGaugeTest }: Props) {
+export default function KioskControls({ remote, testing, onGaugeTest }: Props) {
   const [ignition, setIgnition] = useState(false);
   const [visible, setVisible] = useState(false);
   const [canMinimize, setCanMinimize] = useState(false);
@@ -17,6 +18,13 @@ export default function KioskControls({ testing, onGaugeTest }: Props) {
   const [error, setError] = useState('');
   const sending = pending !== null;
   const dialog = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    if (remote && ignition) {
+      setIgnition(false);
+      dialog.current?.close();
+    }
+  }, [remote, ignition]);
 
   useEffect(() => {
     // Only the updated X11 launcher exposes temporary desktop access.
@@ -132,8 +140,9 @@ export default function KioskControls({ testing, onGaugeTest }: Props) {
           dialog.current?.close();
         }}>{testing ? 'Stop gauge test' : 'Run gauge test'}</button>
       </>}
-      <button className="ignition-launch" disabled={sending || testing}
-        onClick={() => setIgnition(true)}>Run ignition test</button>
+      {remote ? <p>Remote simulation active. Reset to the serial emulator to run local tests.</p>
+        : <button className="ignition-launch" disabled={sending || testing}
+        onClick={() => setIgnition(true)}>Run ignition test</button>}
       <h3>Exit to desktop?</h3>
       <p>This stops the emulator and takes the dashboard offline for all browsers.</p>
       <div>

@@ -46,3 +46,50 @@
   opacity: .6;
   cursor: default;
 }
+
+.dashboard-stage[data-night="true"] .mustang-dashboard {
+  opacity: .56;
+}
+
+.dashboard-stage[data-night="true"] .speed-toggle {
+  filter: brightness(.7);
+}
+
+.night-toggle {
+  position: absolute;
+  bottom: clamp(6px, 2vh, 20px);
+  left: clamp(8px, 2vw, 32px);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #92aec3;
+  cursor: pointer;
+}
+
+.night-toggle[aria-checked="true"] { color: #9ad5ff; }
+.night-toggle:focus-visible { outline: 2px solid #8fdcff; }
+
+.ignition-badge {
+  position: absolute;
+  top: 100%;
+  border: 1px solid currentColor;
+  border-radius: .35em;
+  padding: .15em .45em;
+  font-size: .85em;
+}
+
+.simulated-off {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #000c;
+  color: #ffd48a;
+  font: 600 clamp(16px, 3vw, 44px) system-ui, sans-serif;
+}
+
+.simulated-off[data-blank="true"] { background: #000; }

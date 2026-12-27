@@ -108,6 +108,7 @@ jobs:
           curl -fsS http://127.0.0.1:3000/ | grep -q 'id="root"'
           # A plain HTTP request must reach the WebSocket handler and be rejected.
           test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/ws)" = 400
+          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/simulation)" = 404
       - name: Stop test containers
         if: always()
         run: docker compose -f docker-compose.prod.yml down

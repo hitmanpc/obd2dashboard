@@ -3,6 +3,7 @@ import json
 import os
 import subprocess
 import time
+from urllib.request import Request, urlopen
 
 from websockets.sync.client import connect
 
@@ -12,6 +13,34 @@ def compose(*args):
         ["docker", "compose", "-f", "docker-compose.emulator.yml", *args],
         text=True, timeout=30,
     ).strip()
+
+
+def check_controls(ws):
+    origin = "http://127.0.0.1:3000"
+    url = origin + "/api/simulation"
+    with urlopen(url, timeout=5) as response:
+        settings = json.load(response)
+    assert settings["mode"] == "serial"
+
+    def apply(mode):
+        body = dict(settings, mode=mode, speed=60, faults=["misfire"] if mode == "manual" else [])
+        request = Request(url, json.dumps(body).encode(),
+                          {"Origin": origin, "Content-Type": "application/json"})
+        with urlopen(request, timeout=5) as response:
+            assert json.load(response)["mode"] == mode
+
+    try:
+        apply("manual")
+        for _ in range(20):
+            frame = json.loads(ws.recv(timeout=5))
+            if frame.get("SimulationMode") == "manual":
+                assert frame["SpeedUnit"] == "km/h" and frame["Speed"] == "96.6", frame
+                assert frame["DiagnosticCode"] == "P0301" and frame["Source"] == "simulated"
+                break
+        else:
+            raise AssertionError("No manual frame")
+    finally:
+        apply("serial")
 
 
 def main():
@@ -43,6 +72,7 @@ def main():
             raise AssertionError(f"Timed out waiting for readings present={readings}")
 
         wait_for(readings=True)
+        check_controls(ws)
         try:
             compose("stop", "-t", "2", "obd_emulator")
             wait_for(readings=False)

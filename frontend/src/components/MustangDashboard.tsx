@@ -55,6 +55,7 @@ const MustangDashboard: React.FC<Props> = ({ data, speedUnit, isStale, gaugeTest
   if (!isStale && data.Source === 'simulated') {
     if (coolantCelsius !== undefined && coolantCelsius >= 110) alerts.push('High coolant temperature');
     if (fuelLevel !== undefined && fuelLevel <= 10) alerts.push('Low fuel');
+    if (data.ChargingFault === '1') alerts.push('Charging fault');
     if (typeof data.DiagnosticCode === 'string' && /^[PCBU][0-3][0-9A-F]{3}$/.test(data.DiagnosticCode)
         && data.DiagnosticCode !== 'P0000') {
       alerts.push(`DTC ${data.DiagnosticCode}`);
@@ -98,8 +99,11 @@ const MustangDashboard: React.FC<Props> = ({ data, speedUnit, isStale, gaugeTest
     <div className="mustang-dashboard" style={styles}>
     <div role="status" className="telemetry-status" data-state={status}>
       {gaugeTest ? 'Gauge test' : status}
+      {status === 'Simulated' && data.SimulationMode && data.Ignition &&
+        ['ACC', 'RUN', 'START'].includes(data.Ignition) &&
+        <span className="ignition-badge">{data.Ignition}</span>}
     </div>
-    {alerts.length > 0 && <div role="alert" className="simulation-alert">
+    {alerts.length > 0 && <div role="alert" className="simulation-alert" data-combined={alerts.length > 3}>
       Simulated · {alerts.join(' · ')}
     </div>}
     <svg id={id("dashboard")} viewBox="0 0 1920 720" preserveAspectRatio="xMidYMid meet"
