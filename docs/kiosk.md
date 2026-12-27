@@ -242,7 +242,21 @@ The panel goes to its right, or at 0,0 when alone. A disconnected HDMI
 output that still occupies desktop space is switched off. It applies the layout now and installs a
 separate per-user XDG login entry. No boot file edits are needed.
 
-Then run `resume-emulator`. At each browser launch the supervisor checks
+The login helper probes the outputs ten times at two-second intervals,
+even after the first successful check. This gives it another chance to
+enable the panel if desktop settings disable it during startup. It leaves
+a matching layout alone. After updating the Pi checkout, run
+`configure-wisecoco` again to replace the installed copy of the helper.
+
+If the panel reports no signal, run `DISPLAY=:0 xrandr --query` over SSH
+as the desktop user. A connected HDMI output with no active geometry
+and a preferred 1920×720 mode marked `+` but no `*` is disabled. Run
+`configure-wisecoco` to restore the layout, then check
+`DISPLAY=:0 xrandr --listactivemonitors`. For a standalone panel expect
+1920×720 at offset +0+0. If the output is disconnected, check panel power
+and the HDMI cable first.
+
+From desktop mode, run `resume-emulator`. At each browser launch the supervisor checks
 the layout and supplies the panel coordinates to Chromium. With this option
 enabled the X11 kiosk waits if the panel is missing or has the wrong mode.
 Check `~/.local/state/obd2dashboard/display.log` on failure. The verifier

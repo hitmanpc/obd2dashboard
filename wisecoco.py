@@ -59,19 +59,31 @@ def layout(report):
     return target, ["xrandr", *args] if args else []
 
 
-def query():
-    return layout(subprocess.check_output(["xrandr", "--current"], timeout=5, text=True,
+def query(*, probe=False):
+    return layout(subprocess.check_output(["xrandr", "--query" if probe else "--current"], timeout=5, text=True,
                                           env=dict(os.environ, LC_ALL="C")))
 
 
-def configure():
-    target, command = query()
+def configure(*, probe=False):
+    target, command = query(probe=probe)
     if command:
         subprocess.run(command, check=True, timeout=8)
         target, pending = query()
         if pending:
             raise ValueError("Wisecoco did not retain its requested mode.")
     return target
+
+
+def configure_login():
+    # LXSession can restore a disabled output after an initially valid layout.
+    # Re-probe during startup only. Leave later desktop changes alone.
+    for attempt in range(10):
+        time.sleep(2)
+        try:
+            configure(probe=True)
+        except (ValueError, subprocess.SubprocessError):
+            if attempt == 9:
+                raise
 
 
 def install(remove=False):
@@ -85,7 +97,7 @@ def install(remove=False):
         return
     if not re.fullmatch(r"/[a-zA-Z0-9._/ -]+", str(HOME)):
         raise SystemExit("Unsupported desktop path")
-    print("Wisecoco width, height, x, y:", configure())
+    print("Wisecoco width, height, x, y:", configure(probe=True))
     SCRIPT.parent.mkdir(parents=True, exist_ok=True)
     ENTRY.parent.mkdir(parents=True, exist_ok=True)
     SCRIPT.write_bytes(Path(__file__).read_bytes())
@@ -106,14 +118,6 @@ if __name__ == "__main__":
         _, _, x, y = configure()
         print(f"{x},{y}")
     elif action == ["login"]:
-        # Allow LXSession to restore its saved monitor settings first.
-        for attempt in range(10):
-            time.sleep(2)
-            try:
-                configure()
-                break
-            except (ValueError, subprocess.SubprocessError):
-                if attempt == 9:
-                    raise
+        configure_login()
     else:
         raise SystemExit("Usage: wisecoco.py install|remove|login|position")

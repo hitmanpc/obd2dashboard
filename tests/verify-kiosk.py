@@ -81,6 +81,27 @@ class PanelTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             wisecoco.layout(first + self.active)
 
+    def test_login_recovers_disabled_output_after_initial_success(self):
+        disabled = ("HDMI-1 connected primary (normal left inverted right x axis y axis)\n"
+                    "   1920x720      59.55 +\nHDMI-2 disconnected (normal)\n")
+        active = disabled.replace("primary (", "primary 1920x720+0+0 (").replace(" +", "*+")
+        with patch.object(wisecoco.time, "sleep") as sleep, \
+                patch.object(wisecoco.subprocess, "check_output",
+                             side_effect=[active, disabled] + [active] * 9) as report, \
+                patch.object(wisecoco.subprocess, "run") as run:
+            wisecoco.configure_login()
+        self.assertEqual(sleep.call_count, 10)
+        self.assertEqual(report.call_args_list[1].args[0], ["xrandr", "--query"])
+        run.assert_called_once_with(["xrandr", "--output", "HDMI-1", "--mode", "1920x720",
+                                     "--rate", "59.55", "--pos", "0x0"], check=True, timeout=8)
+
+    def test_login_stops_after_missing_panel_timeout(self):
+        with patch.object(wisecoco.time, "sleep"), \
+                patch.object(wisecoco, "configure", side_effect=ValueError) as configure:
+            with self.assertRaises(ValueError):
+                wisecoco.configure_login()
+        self.assertEqual(configure.call_count, 10)
+
     def test_active_panel_requires_current_preferred_mode(self):
         self.assertEqual(wisecoco.active_panel(self.active.replace("+2560+", "+0+")), (1920, 720, 0, 0))
         for report in (self.big, self.inactive, self.active.replace("*", ""),
