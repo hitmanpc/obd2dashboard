@@ -1,5 +1,7 @@
 # Dashboard telemetry
 
+See the [Gen 2 Coyote and F-150 6R80 warning reference](mustang-warnings.md) for driver alerts and calibration checks.
+
 Open the browser's Network panel and inspect WebSocket messages on `/ws`.
 Each message replaces the previous snapshot. A missing field means the reading
 is unavailable. A string containing zero is a valid measurement.
@@ -40,8 +42,8 @@ the confirmed unit for reconnects and saves it in browser storage when
 available. Private profiles and other origins have separate settings.
 The response pairs `Speed` with its `SpeedUnit`. Temperature units stay fixed.
 
-The following instruments have no configured backend source. The dashboard
-accepts these fields for replay and otherwise leaves the readings unavailable.
+The following instruments have no configured live adapter source. The dashboard
+can display them during replay or [controlled emulation](emulator-scenarios.md).
 
 | Field | Expected input |
 | --- | --- |
@@ -49,6 +51,16 @@ accepts these fields for replay and otherwise leaves the readings unavailable.
 | `TransTemp`, `EngineTemp` | °F for each instrument, separate from coolant |
 | `OilPressure` | PSI. Oil temperature cannot supply pressure. |
 | `Odometer`, `RangeToEmpty` | Miles for mph frames, kilometers for km/h frames. The sender supplies converted distances. |
+
+Controlled, simulated frames carry `SimulationMode`. Automatic routes also report
+`Scenario`, the current leg. The third auxiliary gauge uses `OilTemp` in these frames.
+`OilTemp`, `HeadTemp` and `TransTemp` are independent Fahrenheit values. `ConverterSlip`
+uses RPM, `ConverterLocked` uses 1 or 0 and `FuelRate` uses US gallons per hour.
+`DiagnosticCodes` contains comma-separated examples. `DiagnosticCode` retains the first.
+`SimulationAlerts` encodes a JSON array of severity and message pairs inside a string
+to preserve the string-valued snapshot format. An empty array clears all controlled
+alerts, including any legacy fixture thresholds. The frontend ignores simulated alerts
+on live or stale data.
 
 ## Discovery and recovery
 
