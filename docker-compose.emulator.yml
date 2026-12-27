@@ -13,6 +13,7 @@ services:
     environment:
       OBD_PORT: /virtual/usb1
       OBD_SOURCE: simulated
+      OBD_SIMULATION_CONTROLS: "1"
     depends_on:
       - obd_emulator
     restart: unless-stopped

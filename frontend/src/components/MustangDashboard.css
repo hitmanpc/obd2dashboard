@@ -157,3 +157,11 @@
     padding-bottom: 10px;
   }
 }
+
+.simulation-alert[data-combined="true"] {
+  font-size: clamp(12px, 1.2vw, 26px);
+}
+
+@media (max-width: 780px) {
+  .simulation-alert { max-width: calc(100% - 144px); }
+}

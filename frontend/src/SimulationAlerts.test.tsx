@@ -34,3 +34,14 @@ test('ignores unavailable, malformed, stale and non-simulated warning inputs', (
     expect(screen.queryByRole('alert')).toBeNull();
   }
 });
+
+test('shows a charging fault only on the explicit simulated fault flag', () => {
+  const { rerender } = render(cluster({ ModuleVoltage: '10' }));
+  expect(screen.queryByRole('alert')).toBeNull();
+  rerender(cluster({ ChargingFault: '1' }));
+  expect(screen.getByRole('alert')).toHaveTextContent('Charging fault');
+  rerender(cluster({ ChargingFault: '1' }, true));
+  expect(screen.queryByRole('alert')).toBeNull();
+  rerender(cluster({ ChargingFault: '1', Source: 'live' }));
+  expect(screen.queryByRole('alert')).toBeNull();
+});

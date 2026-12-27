@@ -103,3 +103,53 @@ test('keeps the gauge test off LAN dashboards', () => {
   settings();
   expect(screen.queryByRole('dialog')).toBeNull();
 });
+
+test('remote ignition takes over local tests, blanks after 15 s and restores on ACC', () => {
+  const { rerender } = render(<App />);
+  startTest();
+  function update(Ignition: string, change: Partial<WebSocketHookReturn> = {}) {
+    jest.mocked(useWebSocket).mockReturnValue({ ...feed, ...change,
+      data: { ...feed.data, SimulationMode: 'manual', Ignition, ...change.data } });
+    rerender(<App />);
+  }
+  update('RUN');
+  expect(screen.getByRole('status')).toHaveTextContent('SimulatedRUN');
+  settings();
+  expect(screen.queryByText('Run gauge test')).toBeNull();
+  expect(screen.queryByText('Run ignition test')).toBeNull();
+  fireEvent.click(screen.getByText('Cancel'));
+
+  update('OFF');
+  advance(10);
+  update('OFF');
+  expect(screen.getByRole('timer')).toHaveTextContent('Display off in 5 s');
+  update('START');
+  expect(screen.queryByRole('timer')).toBeNull();
+  update('OFF');
+  advance(15);
+  expect(screen.getByRole('timer')).toHaveAttribute('data-blank', 'true');
+  update('ACC');
+  expect(screen.queryByRole('timer')).toBeNull();
+  expect(screen.getByRole('status')).toHaveTextContent('ACC');
+
+  for (const change of [{ isStale: true }, { isConnected: false }, { data: { Source: 'live' as const } },
+    { data: { SimulationMode: undefined } }, { data: { Ignition: undefined } }]) {
+    update('OFF');
+    expect(screen.getByRole('timer')).toBeInTheDocument();
+    update('OFF', change);
+    expect(screen.queryByRole('timer')).toBeNull();
+  }
+});
+
+test('night mode survives dashboard reload in the same browser', () => {
+  const view = render(<App />);
+  const toggle = () => screen.getByRole('switch', { name: 'Night mode' });
+  fireEvent.click(toggle());
+  expect(screen.getByRole('main')).toHaveAttribute('data-night', 'true');
+  view.unmount();
+  render(<App />);
+  expect(toggle()).toBeChecked();
+  fireEvent.click(toggle());
+  expect(screen.getByRole('main')).toHaveAttribute('data-night', 'false');
+  localStorage.removeItem('dashboard-night-mode');
+});

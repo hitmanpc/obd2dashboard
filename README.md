@@ -18,7 +18,7 @@
 - 🔌 Direct ELM327 OBD2 adapter support
 - 🐳 Docker containerized deployment
 - 📱 Raspberry Pi deployment support
-- 🔧 OBD2 emulator for testing without a vehicle
+- 🔧 OBD2 emulator with [interactive controls, driving scenarios and simulated faults](docs/emulator-scenarios.md)
 
 ## 🛠️ Prerequisites
 
