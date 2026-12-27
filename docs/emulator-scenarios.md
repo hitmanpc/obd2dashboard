@@ -17,6 +17,7 @@ session can lose its night preference when closed.
 | Mode | What to check |
 | --- | --- |
 | Manual controls | Set mph, RPM, throttle, fuel, coolant in °C, module voltage, selector, gear and ignition independently. Throttle is available on the socket. Select D or S for numeric gears. |
+| All eight scenarios | A 241-second loop with continuous speed at route boundaries, from a cold start through shutdown and restart |
 | Cold start | Cranking voltage and RPM, fast idle and accelerated warm-up |
 | City driving and traffic jam | Stops, shifting, creeping and temperature changes |
 | Highway cruise and passing | Sixth gear, kickdown, acceleration and return to cruise |
@@ -24,13 +25,82 @@ session can lose its night preference when closed.
 | Parking | P, R, N, D and back to P |
 | Shutdown and restart | OFF dims the dashboard, blanks after 15 seconds, then ACC, START and RUN restore it. For cancellation, apply manual OFF and then ACC before expiry. |
 
-Scenarios loop with illustrative ratios and timing. Combine low fuel, overheating,
-charging failure and P0301 to test banner fit. Stall drops RPM to zero. Missing
-speed or coolant removes that reading. Intermittent coolant alternates every three
-seconds. Signal loss silences the socket until reset or expiry, so readings and
-warnings should clear after three seconds. Remove faults and apply to resume.
-These are display fixtures. They bypass PID decoding and cannot operate GPIO, shut
-down the Pi, modify a vehicle or validate Mustang behavior.
+## Try a transmission warning
+
+1. Choose **Manual controls**, select D and gear 6, and set speed to 65 mph.
+   Open **Engine, transmission and fuel rate** and set transmission temperature to 247°F.
+2. Open **Alert limits and severity** and set the transmission critical limit to
+   240°F. Leave the warning at 225°F. Under **Diagnostic trouble codes** enter
+   `P0729, P0301`. These are injected examples.
+3. Open **Local presets**, name the draft and save it. Loading a preset changes
+   only the form. Select **Apply changes** to send the settings to all clients.
+4. The dashboard should show a critical temperature warning. Select the count
+   to review the two advisory codes alongside it. Enable **Transmission sensor
+   fault** and apply again. The temperature disappears and the sensor warning
+   replaces the temperature alarm.
+5. Select **Reset to serial** to restore the normal feed. Saved presets stay in
+   this browser's local storage until removed or the storage is cleared.
+
+## Drivetrain and playback
+
+Open **Drivetrain** to enter rear axle ratio and rear tire diameter in inches.
+The initial 3.31 axle and 27-inch diameter are placeholders. They affect scenarios,
+while manual mode lets you set speed and RPM independently. The model uses the
+[2016 F-150 six-speed ratios](https://media.ford.com/content/dam/fordmedia/North%20America/US/product/2016/2016-ford%20-f-150-tech-specs.pdf#page=1)
+([specification mirror](https://www.scribd.com/document/394205761/2016-Ford-f-150-Tech-Specs)).
+First through sixth use 4.17, 2.34, 1.52, 1.14, 0.86 and 0.69. Reverse uses 3.40.
+Locked RPM is mph × 1056 × axle ratio × gear ratio divided by tire circumference
+in inches. The model approximates unlocked slip, shift timing, kickdown, engine
+braking and warm-up. It does not reproduce the installed PCM tune.
+
+Driving scenarios integrate the fuel rate over playback time. The example tank
+starts at 65% of 16 US gallons and estimates range at 21.25 mpg. Fuel use continues
+across loops. Manual fuel rate and level are independent test values.
+
+Change playback speed (0.25–4×), pause or resume, then apply. Changing only
+playback speed or pause preserves the current position. Other submissions restart
+the route. At 4× the combined sequence takes about one minute. At 0.25× the
+15-minute real-time expiry arrives before a complete loop. Pausing freezes
+scenario and fault progression while fresh frames continue. The shutdown
+scenario uses playback time. Manual OFF retains a 15-second wall-clock timer.
+
+## Warnings and fault injection
+
+The panel's **test limits are synthetic**. They have no effect on live vehicle
+readings. The first crossed warning or critical boundary applies inclusively.
+Critical messages take precedence, then warnings, then advisory codes. An override
+changes the severity of existing alerts for display tests. Select **Automatic**
+to restore the calculated priorities.
+
+| Reading | Warning | Critical |
+| --- | ---: | ---: |
+| Coolant | ≥110°C | ≥115°C |
+| Oil temperature | ≥255°F | ≥280°F |
+| Cylinder head | ≥240°F | ≥260°F |
+| Transmission fluid | ≥225°F | ≥250°F |
+| Oil pressure | ≤15 psi | ≤7 psi |
+| Module voltage | ≤12 V | ≤11 V |
+| Converter slip | ≥800 RPM | ≥1,500 RPM |
+| Engine speed | ≥6,500 RPM | ≥7,200 RPM |
+| Fuel | ≤10% | ≤3% |
+| Remaining range | ≤35 mi | ≤10 mi |
+
+The backend evaluates these limits before metric display conversion. Oil pressure,
+module voltage, overspeed and converter slip checks require RUN and positive RPM.
+Scenario slip checks ignore normal launches below 10 mph unless a slip fault is
+selected. Manual slip tests work at any speed. The separate incorrect-ratio fault
+injects a code for the engaged forward gear. It does not change the selector.
+
+Temperature, low oil pressure, converter slip and charging faults ramp over 12
+playback seconds. A stall sets RPM, oil pressure and fuel flow to zero. Missing
+readings suppress their numerical warnings. Hiding fuel also removes estimated
+range. Intermittent coolant alternates every three playback seconds. Signal loss
+silences the socket until cleared or expired, so the dashboard should clear readings
+and alerts after three real seconds. Reset or remove the fault and apply to resume.
+
+Controlled frames bypass PID decoding. They cannot operate GPIO, shut down the Pi,
+modify a vehicle or validate Mustang behavior. See the [powertrain warning reference](mustang-warnings.md)
+before planning live alerts.
 
 The API requires the explicit simulated source, virtual adapter path and controls flag
 in the emulator Compose file. Vehicle mode has no control endpoint. The server checks
