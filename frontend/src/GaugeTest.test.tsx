@@ -163,8 +163,9 @@ test('uses playback time for shutdown after reload, including pause, fast forwar
   update('2.5');
   const { rerender } = render(<App />);
   settings();
-  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByRole('dialog')).toHaveTextContent('Exit to desktop');
   expect(screen.queryByRole('switch')).toBeNull();
+  fireEvent.click(screen.getByText('Cancel'));
   advance(20);
   expect(screen.getByRole('timer')).toHaveTextContent('Display off in 13 s');
   update('15');
