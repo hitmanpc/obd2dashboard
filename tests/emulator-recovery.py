@@ -23,7 +23,11 @@ def check_controls(ws):
     assert settings["mode"] == "serial"
 
     def apply(mode):
-        body = dict(settings, mode=mode, speed=60, faults=["misfire"] if mode == "manual" else [])
+        body = dict(settings, mode=mode)
+        if mode == "manual":
+            body.update(speed=60, selector="D", gear=6, faults=["misfire", "ratioError"],
+                        transTemp=235, missing=["HeadTemp"])
+            body["limits"] = dict(settings["limits"], transTemp={"warning": 220, "critical": 235})
         request = Request(url, json.dumps(body).encode(),
                           {"Origin": origin, "Content-Type": "application/json"})
         with urlopen(request, timeout=5) as response:
@@ -36,6 +40,10 @@ def check_controls(ws):
             if frame.get("SimulationMode") == "manual":
                 assert frame["SpeedUnit"] == "km/h" and frame["Speed"] == "96.6", frame
                 assert frame["DiagnosticCode"] == "P0301" and frame["Source"] == "simulated"
+                assert frame["DiagnosticCodes"] == "P0301,P0729" and "HeadTemp" not in frame
+                alerts = json.loads(frame["SimulationAlerts"])
+                assert alerts[0] == {"severity": "critical", "message": "High transmission temperature"}
+                assert {a["severity"] for a in alerts} == {"critical", "warning", "advisory"}
                 break
         else:
             raise AssertionError("No manual frame")

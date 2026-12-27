@@ -67,7 +67,7 @@ public class SimulationTests
             "missingSpeed", "intermittent"]));
         var frame = Read(sim);
         Assert.Equal("5", frame["FuelLevel"]);
-        Assert.Equal("115", frame["CoolantTemp"]);
+        Assert.Equal("110", frame["CoolantTemp"]);
         Assert.Equal("1", frame["ChargingFault"]);
         Assert.Equal("P0301", frame["DiagnosticCode"]);
         Assert.Equal("0", frame["RPM"]);

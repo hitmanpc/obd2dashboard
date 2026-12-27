@@ -22,8 +22,30 @@
       <strong id="active" role="status">Connecting…</strong>
       <span id="timer"></span>
     </div>
-    <form id="controls" hidden autocomplete="off">
+    <form id="controls" hidden autocomplete="off" novalidate>
+      <div id="readouts" hidden>
+        <div class="readout-heading"><strong>Simulated telemetry</strong><span id="stream"></span></div>
+        <dl id="values"></dl>
+        <p id="alerts"></p>
+      </div>
       <fieldset id="settings" disabled>
+        <details class="presets">
+          <summary>Local presets</summary>
+          <div class="preset-row">
+            <label for="presetName">Name</label>
+            <input id="presetName" maxlength="40" placeholder="Evening commute">
+            <button id="save" type="button">Save draft</button>
+          </div>
+          <div class="preset-row">
+            <label for="presets">Saved</label>
+            <select id="presets"></select>
+            <div class="actions">
+              <button id="load" type="button">Load</button>
+              <button id="remove" type="button">Delete</button>
+            </div>
+          </div>
+          <p role="status" id="presetStatus">Saved in this browser. Loading a preset changes the draft only.</p>
+        </details>
         <div class="panels">
           <section>
             <label for="mode" class="title">Driving mode</label>
@@ -31,6 +53,7 @@
               <option value="serial">Serial emulator</option>
               <option value="manual">Manual controls</option>
               <optgroup label="Driving scenarios">
+                <option value="sequence">All eight scenarios</option>
                 <option value="cold">Cold start</option>
                 <option value="city">City driving</option>
                 <option value="highway">Highway cruise</option>
@@ -42,9 +65,33 @@
               </optgroup>
             </select>
             <p id="hint"></p>
+            <fieldset id="playback" hidden>
+              <div class="pair">
+                <label>Playback speed (×)
+                  <input id="rate" type="number" min=".25" max="4" step="any" required>
+                </label>
+                <label class="check"><input id="paused" type="checkbox">Pause playback</label>
+              </div>
+              <details>
+                <summary>Drivetrain</summary>
+                <p>Scenarios use 2016 F-150 6R80 ratios. The starting axle ratio and tire diameter are examples. Manual RPM stays independent.</p>
+                <div class="pair">
+                  <label>Axle ratio
+                    <input id="axleRatio" type="number" min="2" max="5" step="any" required>
+                  </label>
+                  <label>Tire diameter (in)
+                    <input id="tireDiameter" type="number" min="20" max="40" step="any" required>
+                  </label>
+                </div>
+              </details>
+            </fieldset>
             <fieldset id="manual" hidden>
               <legend>Instrument values</legend>
               <div id="meters"></div>
+              <details>
+                <summary>Engine, transmission and fuel rate</summary>
+                <div id="extraMeters"></div>
+              </details>
               <div class="transmission">
                 <label>Selector
                   <select name="selector"><option>P</option><option>R</option><option>N</option><option>D</option><option>S</option></select>
@@ -58,11 +105,44 @@
               </div>
               <p>OFF dims the instrument panel, then blanks it after 15 seconds. Apply another ignition position to restore it. The Pi stays on.</p>
             </fieldset>
+            <fieldset id="thresholds" hidden>
+              <details>
+                <summary>Alert limits and severity</summary>
+                <label>Severity override
+                  <select id="severity">
+                    <option value="auto">Automatic</option>
+                    <option value="advisory">Advisory</option>
+                    <option value="warning">Warning</option>
+                    <option value="critical">Critical</option>
+                  </select>
+                </label>
+                <p>Use lower critical values for oil pressure, voltage, fuel and range. These test limits are illustrative and apply only in simulation.</p>
+                <div class="limit"><span>Reading</span><span>Warning</span><span>Critical</span></div>
+                <div id="limits"></div>
+              </details>
+            </fieldset>
           </section>
           <section>
             <h2>Simulated faults</h2>
             <p id="faultHint">Select manual controls or a driving scenario to add faults.</p>
-            <fieldset id="faults" aria-label="Simulated faults"></fieldset>
+            <fieldset id="faults" aria-label="Simulated faults">
+              <div id="standardFaults"></div>
+              <details>
+                <summary>Engine and transmission faults</summary>
+                <div id="extraFaults"></div>
+              </details>
+            </fieldset>
+            <fieldset id="diagnostics" hidden>
+              <details>
+                <summary>Missing readings</summary>
+                <div id="missing"></div>
+              </details>
+              <details>
+                <summary>Diagnostic trouble codes</summary>
+                <label for="codes">Up to six unique codes, separated by commas</label>
+                <input id="codes" placeholder="P0301, P0732" maxlength="60" spellcheck="false">
+              </details>
+            </fieldset>
           </section>
         </div>
       </fieldset>
