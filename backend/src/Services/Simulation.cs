@@ -6,33 +6,13 @@ using System.Text.Json;
 
 namespace ObdDashboard.Services;
 
-public sealed record SimulationSettings(
-    string Mode = "serial", int Speed = 0, int Rpm = 750, int Throttle = 0, int Fuel = 65,
-    int Coolant = 90, decimal Voltage = 14.2m, string Selector = "P", int Gear = 1,
-    string Ignition = "RUN", string[] Faults = null)
-{
-    public static readonly SimulationSettings Serial = new(Faults: []);
-
-    public bool IsValid() =>
-        (Mode is "manual" or "serial" || DrivingScenarios.Supports(Mode)) &&
-        Speed is >= 0 and <= 180 && Rpm is >= 0 and <= 8000 &&
-        Throttle is >= 0 and <= 100 && Fuel is >= 0 and <= 100 &&
-        Coolant is >= -40 and <= 150 && Voltage is >= 0 and <= 20 &&
-        Selector is "P" or "R" or "N" or "D" or "S" && Gear is >= 1 and <= 6 &&
-        Ignition is "OFF" or "ACC" or "RUN" or "START" &&
-        Faults is { Length: <= 9 } && Faults.All(f => f is "lowFuel" or "overheat" or
-            "misfire" or "charging" or "stall" or "missingSpeed" or "missingCoolant" or
-            "intermittent" or "signalLoss");
-
-    public int RemainingSeconds { get; init; }
-}
-
-// A single clock and command for every subscriber. No serial writes, GPIO or persistent state.
+// Every subscriber shares a playback position, independent of the real-time expiry clock.
 public sealed class Simulation(TimeProvider clock)
 {
     private readonly object _gate = new();
     private SimulationSettings _settings = SimulationSettings.Serial;
     private long _started;
+    private double _offset;
     private const int Duration = 15 * 60;
 
     public static bool Enabled(string source, string port, string enabled) =>
@@ -43,71 +23,53 @@ public sealed class Simulation(TimeProvider clock)
         if (!settings.IsValid()) throw new ArgumentException("Invalid emulator settings.");
         lock (_gate)
         {
-            _started = clock.GetTimestamp();
+            var now = clock.GetTimestamp();
+            var elapsed = clock.GetElapsedTime(_started, now).TotalSeconds;
+            _offset = elapsed < Duration && settings.OnlyPlaybackChanged(_settings) ? Position(elapsed) : 0;
+            _started = now;
             _settings = settings.Mode == "serial" ? SimulationSettings.Serial :
-                settings with { Faults = settings.Faults.ToArray(), RemainingSeconds = Duration };
+                settings with { Faults = settings.Faults.ToArray(), Missing = settings.Missing.ToArray(),
+                    RemainingSeconds = Duration };
             return _settings;
         }
     }
 
-    private SimulationSettings Current(out double seconds)
+    private double Position(double elapsed) => _offset + (_settings.Paused ? 0 : elapsed * (double)_settings.Rate);
+
+    private SimulationSettings Current(out double seconds, out int remaining)
     {
         lock (_gate)
         {
-            seconds = clock.GetElapsedTime(_started).TotalSeconds;
-            if (seconds >= Duration) _settings = SimulationSettings.Serial;
+            var elapsed = clock.GetElapsedTime(_started).TotalSeconds;
+            if (elapsed >= Duration) _settings = SimulationSettings.Serial;
+            remaining = _settings.Mode == "serial" ? 0 : Duration - (int)elapsed;
+            seconds = Position(elapsed);
             return _settings;
         }
     }
 
     public SimulationSettings Status()
     {
-        var state = Current(out var elapsed);
-        return state.Mode == "serial" ? state : state with { RemainingSeconds = Duration - (int)elapsed };
+        var state = Current(out _, out var remaining);
+        return state with { RemainingSeconds = remaining };
     }
 
     // false selects the normal adapter. true with no frame simulates a silent connection.
     public bool TryFrame(string unit, out string json)
     {
         json = null;
-        var s = Current(out var seconds);
+        var s = Current(out var seconds, out _);
         if (s.Mode == "serial") return false;
         if (s.Faults.Contains("signalLoss")) return true;
 
-        var fields = s.Mode == "manual" ? new Dictionary<string, string>
-        {
-            ["Speed"] = s.Speed.ToString(), ["RPM"] = s.Rpm.ToString(),
-            ["Throttle"] = s.Throttle.ToString(), ["FuelLevel"] = s.Fuel.ToString(),
-            ["CoolantTemp"] = s.Coolant.ToString(), ["ModuleVoltage"] = s.Voltage.ToString(CultureInfo.InvariantCulture),
-            ["GearSelector"] = s.Selector, ["Gear"] = s.Selector is "D" or "S" ? s.Gear.ToString() : s.Selector,
-            ["Ignition"] = s.Ignition
-        } : DrivingScenarios.Frame(s.Mode, seconds);
-
+        var fields = s.Mode == "manual" ? Manual(s) : DrivingScenarios.Frame(s.Mode, seconds, s);
         fields["Source"] = "simulated";
         fields["SimulationMode"] = s.Mode;
         fields["timestamp"] = clock.GetUtcNow().UtcDateTime.ToString("O");
         fields["SpeedUnit"] = unit;
-        if (s.Faults.Contains("lowFuel"))
-        {
-            fields["FuelLevel"] = "5";
-            fields["RangeToEmpty"] = "17";
-        }
-        if (s.Faults.Contains("overheat")) fields["CoolantTemp"] = "115";
-        if (s.Faults.Contains("misfire")) fields["DiagnosticCode"] = "P0301";
-        if (s.Faults.Contains("charging"))
-        {
-            fields["ChargingFault"] = "1";
-            fields["ModuleVoltage"] = "11.4";
-        }
-        if (s.Faults.Contains("stall"))
-        {
-            fields["RPM"] = "0";
-            fields["OilPressure"] = "0";
-            if (!s.Faults.Contains("charging")) fields["ModuleVoltage"] = "12.5";
-        }
-        if (s.Faults.Contains("missingSpeed")) fields.Remove("Speed");
-        if (s.Faults.Contains("missingCoolant") || (s.Faults.Contains("intermittent") && seconds % 6 >= 3))
-            fields.Remove("CoolantTemp");
+        ApplyFaults(fields, s, seconds);
+        // Evaluate in the panel's native units before per-client metric conversion.
+        fields["SimulationAlerts"] = SimulationWarnings.Evaluate(fields, s);
 
         if (unit == "km/h")
             foreach (var key in new[] { "Speed", "Odometer", "RangeToEmpty" })
@@ -116,5 +78,82 @@ public sealed class Simulation(TimeProvider clock)
                         .ToString("F1", CultureInfo.InvariantCulture);
         json = JsonSerializer.Serialize(fields);
         return true;
+    }
+
+    private static Dictionary<string, string> Manual(SimulationSettings s) => new()
+    {
+        ["Speed"] = s.Speed.ToString(), ["RPM"] = s.Rpm.ToString(),
+        ["Throttle"] = s.Throttle.ToString(), ["FuelLevel"] = s.Fuel.ToString(),
+        ["CoolantTemp"] = s.Coolant.ToString(), ["ModuleVoltage"] = s.Voltage.ToString(CultureInfo.InvariantCulture),
+        ["GearSelector"] = s.Selector, ["Gear"] = s.Selector is "D" or "S" ? s.Gear.ToString() : s.Selector,
+        ["Ignition"] = s.Ignition, ["OilPressure"] = s.OilPressure.ToString(),
+        ["OilTemp"] = s.OilTemp.ToString(), ["HeadTemp"] = s.HeadTemp.ToString(),
+        ["TransTemp"] = s.TransTemp.ToString(), ["ConverterSlip"] = s.Slip.ToString(),
+        ["ConverterLocked"] = s.Slip == 0 && s.Speed > 0 && s.Selector is "D" or "S" ? "1" : "0",
+        ["FuelRate"] = s.FuelRate.ToString(CultureInfo.InvariantCulture),
+        ["RangeToEmpty"] = Math.Round(s.Fuel * 3.4).ToString(CultureInfo.InvariantCulture)
+    };
+
+    private static void ApplyFaults(Dictionary<string, string> fields, SimulationSettings s, double seconds)
+    {
+        bool Fault(string name) => s.Faults.Contains(name);
+        void Ramp(string name, double start, double end)
+        {
+            var value = start + (end - start) * Math.Min(seconds / 12, 1);
+            fields[name] = value.ToString("0.#", CultureInfo.InvariantCulture);
+        }
+
+        var codes = s.Codes.Split(',', StringSplitOptions.RemoveEmptyEntries).ToList();
+        if (Fault("misfire")) codes.Add("P0301");
+        if (Fault("lowFuel"))
+        {
+            fields["FuelLevel"] = "5";
+            fields["RangeToEmpty"] = "17";
+        }
+        if (Fault("overheat")) Ramp("CoolantTemp", 110, 120);
+        if (Fault("hotTransmission")) Ramp("TransTemp", 215, 270);
+        if (Fault("hotOil")) Ramp("OilTemp", 245, 295);
+        if (Fault("hotHead")) Ramp("HeadTemp", 230, 275);
+        if (Fault("lowOilPressure")) Ramp("OilPressure", 18, 0);
+        if (Fault("overspeed")) fields["RPM"] = "7600";
+        if (Fault("slipping"))
+        {
+            fields["ConverterLocked"] = "0";
+            Ramp("ConverterSlip", 850, 1800);
+        }
+        if (Fault("ratioError") && fields.TryGetValue("Gear", out var gear) &&
+            gear is "1" or "2" or "3" or "4" or "5" or "6")
+        {
+            // Sixth gear is P0729 in Ford's 6R80 diagnostic table.
+            codes.Add(gear == "6" ? "P0729" : "P073" + gear);
+            fields["RatioFault"] = "1";
+        }
+        if (Fault("charging"))
+        {
+            fields["ChargingFault"] = "1";
+            Ramp("ModuleVoltage", 12.5, 10);
+        }
+        if (Fault("stall"))
+        {
+            fields["RPM"] = fields["OilPressure"] = fields["FuelRate"] = "0";
+            fields["ConverterLocked"] = "0";
+            if (!Fault("charging")) fields["ModuleVoltage"] = "12.5";
+        }
+        if (Fault("transSensor"))
+        {
+            fields.Remove("TransTemp");
+            codes.Add("P0711");
+        }
+        if (codes.Count > 0)
+        {
+            fields["DiagnosticCode"] = codes[0];
+            fields["DiagnosticCodes"] = string.Join(",", codes.Distinct());
+        }
+        if (Fault("missingSpeed")) fields.Remove("Speed");
+        if (Fault("missingCoolant") || (Fault("intermittent") && seconds % 6 >= 3))
+            fields.Remove("CoolantTemp");
+        foreach (var field in s.Missing) fields.Remove(field);
+        if (!fields.ContainsKey("ConverterSlip")) fields.Remove("ConverterLocked");
+        if (!fields.ContainsKey("FuelLevel")) fields.Remove("RangeToEmpty");
     }
 }

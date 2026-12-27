@@ -1,0 +1,135 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using ObdDashboard.Services;
+using Xunit;
+
+namespace ObdDashboard.Tests;
+
+public class SimulationWarningTests
+{
+    private sealed class Clock : TimeProvider
+    {
+        public int Seconds;
+        public override long GetTimestamp() => Seconds * TimestampFrequency;
+    }
+    private readonly Clock _clock = new();
+    private readonly Simulation _simulation;
+    private static readonly SimulationSettings Manual = new("manual", Faults: []);
+
+    public SimulationWarningTests() => _simulation = new(_clock);
+
+    private Dictionary<string, string> Frame(string unit = "mph")
+    {
+        Assert.True(_simulation.TryFrame(unit, out var frame));
+        return JsonSerializer.Deserialize<Dictionary<string, string>>(frame);
+    }
+
+    private static string[] Alerts(Dictionary<string, string> frame) =>
+        JsonSerializer.Deserialize<Dictionary<string, string>[]>(frame["SimulationAlerts"])
+            .Select(a => $"{a["severity"]}: {a["message"]}").ToArray();
+
+    [Fact]
+    public void ConfiguredBoundariesAreInclusiveAndOrdered()
+    {
+        var limits = new SimulationLimits { OilPressure = new(25, 10), Coolant = new(100, 103) };
+        var state = Manual with { Limits = limits, OilPressure = 25, Coolant = 103, Codes = "P0732,P0301" };
+        _simulation.Apply(state);
+        Assert.Equal(new[] { "critical: High coolant temperature", "warning: Low oil pressure",
+            "advisory: DTC P0732", "advisory: DTC P0301" }, Alerts(Frame()));
+        _simulation.Apply(state with { OilPressure = 26, Coolant = 99, Codes = "" });
+        Assert.Empty(Alerts(Frame()));
+        _simulation.Apply(state with { Severity = "advisory" });
+        Assert.All(Alerts(Frame()), message => Assert.StartsWith("advisory:", message));
+    }
+
+    [Fact]
+    public void SensorLossAndFaultsCannotCreateTemperatureOrPressureAlarms()
+    {
+        _simulation.Apply(Manual with { Faults = ["hotTransmission", "transSensor", "lowOilPressure", "stall"],
+            Missing = ["ConverterSlip", "FuelLevel", "HeadTemp", "OilTemp"] });
+        _clock.Seconds = 15;
+        var frame = Frame();
+        foreach (var key in new[] { "ConverterSlip", "ConverterLocked", "FuelLevel", "RangeToEmpty",
+            "TransTemp", "HeadTemp", "OilTemp" }) Assert.False(frame.ContainsKey(key));
+        Assert.Equal(new[] { "warning: Engine stalled", "warning: Transmission temperature sensor fault",
+            "advisory: DTC P0711" }, Alerts(frame));
+        _simulation.Apply(Manual with { OilPressure = 0, Voltage = 10, Ignition = "START" });
+        Assert.Empty(Alerts(Frame()));
+    }
+
+    [Fact]
+    public void FaultRampsReachCriticalThenClearOnReset()
+    {
+        _simulation.Apply(Manual with { Faults = ["hotOil", "hotHead", "hotTransmission", "slipping",
+            "lowOilPressure", "charging", "overspeed"] });
+        Assert.Equal("12.5", Frame()["ModuleVoltage"]);
+        _clock.Seconds = 12;
+        var frame = Frame();
+        Assert.Equal("10", frame["ModuleVoltage"]);
+        Assert.Equal(7, Alerts(frame).Count(a => a.StartsWith("critical:")));
+        _simulation.Apply(Manual);
+        Assert.Empty(Alerts(Frame()));
+    }
+
+    [Fact]
+    public void RangeLimitDoesNotDependOnDisplayUnit()
+    {
+        _simulation.Apply(Manual with { Fuel = 20, Limits = new() { Range = new(68, 10) } });
+        Assert.Equal("68", Frame()["RangeToEmpty"]);
+        Assert.Equal("109.4", Frame("km/h")["RangeToEmpty"]);
+        Assert.Equal("warning: Low remaining range", Assert.Single(Alerts(Frame("km/h"))));
+    }
+
+    [Fact]
+    public void PlaybackChangesPreservePositionAndExpireInRealTime()
+    {
+        var route = new SimulationSettings("shutdown", Faults: []) { Rate = 2 };
+        _simulation.Apply(route);
+        _clock.Seconds = 6;
+        Assert.Equal("12", Frame()["SimulationOffSeconds"]);
+        _simulation.Apply(route with { Faults = [], Missing = [], Paused = true });
+        _clock.Seconds = 50;
+        Assert.Equal("12", Frame()["SimulationOffSeconds"]);
+        Assert.Equal(856, _simulation.Status().RemainingSeconds);
+        _simulation.Apply(route with { Rate = 1 });
+        _clock.Seconds = 57;
+        Assert.Equal("ACC", Frame()["Ignition"]);
+        _simulation.Apply(route with { Rate = 1, Paused = true });
+        _clock.Seconds += 900;
+        Assert.False(_simulation.TryFrame("mph", out _));
+    }
+
+    [Theory]
+    [InlineData(2, "P0732")]
+    [InlineData(6, "P0729")]
+    public void RatioFaultUsesEngagedGearAndPreservesSelector(int gear, string code)
+    {
+        _simulation.Apply(Manual with { Gear = gear, Selector = "D", Faults = ["ratioError"] });
+        var frame = Frame();
+        Assert.Equal("D", frame["GearSelector"]);
+        Assert.Equal(code, frame["DiagnosticCode"]);
+        Assert.Equal(new[] { "warning: Incorrect transmission gear ratio", $"advisory: DTC {code}" }, Alerts(frame));
+        _simulation.Apply(Manual with { Selector = "P", Faults = ["ratioError"] });
+        Assert.Empty(Alerts(Frame()));
+    }
+
+    [Fact]
+    public void RejectInvalidSettingsBeforePublishing()
+    {
+        foreach (var invalid in new[] { Manual with { Codes = "P0000" }, Manual with { Codes = "P0732,P0732" },
+            Manual with { Codes = "bad" }, Manual with { Limits = new() { OilPressure = new(1, 10) } },
+            Manual with { Limits = new() { TransTemp = null } }, Manual with { Rate = 0 },
+            Manual with { Missing = ["Source"] }, Manual with { AxleRatio = 0 }, Manual with { TireDiameter = 0 } })
+            Assert.Throws<ArgumentException>(() => _simulation.Apply(invalid));
+    }
+
+    [Fact]
+    public void DefaultScenarioDoesNotReportLaunchSlipOrCrankingFaults()
+    {
+        _simulation.Apply(new("sequence", Faults: []));
+        for (_clock.Seconds = 0; _clock.Seconds < 241; _clock.Seconds++)
+            Assert.DoesNotContain(Alerts(Frame()), a => a.Contains("slip") || a.Contains("pressure") || a.Contains("voltage"));
+    }
+}
