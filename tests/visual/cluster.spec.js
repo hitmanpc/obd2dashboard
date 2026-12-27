@@ -197,3 +197,36 @@ test('controlled alerts keep the highest priority visible and expose the whole l
   send([]);
   await expect(banner).toHaveCount(0);
 });
+
+test('Wisecoco keeps desktop controls available through remote OFF and paused blanking', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 720 });
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+  await page.route('http://127.0.0.1:3000/**', route =>
+    route.continue({ url: route.request().url().replace(':3000/', ':8135/') }));
+  await page.route('http://127.0.0.1:3081/**', route => route.fulfill({
+    status: 204, headers: { 'Access-Control-Allow-Origin': 'http://127.0.0.1:3000' },
+  }));
+  let socket;
+  const send = (Ignition, SimulationOffSeconds) => socket.send(JSON.stringify({
+    Source: 'simulated', SpeedUnit: 'mph', Speed: '0', RPM: '0',
+    SimulationMode: 'shutdown', Ignition, SimulationOffSeconds,
+  }));
+  await page.routeWebSocket('**/ws', client => { socket = client; send('RUN'); });
+  await page.goto('http://127.0.0.1:3000/?kiosk=1');
+  const show = page.getByRole('button', { name: 'Show desktop' });
+  const exit = page.getByRole('button', { name: 'Exit to desktop' });
+  await expect(page.getByRole('status')).toContainText('RUN');
+  await page.keyboard.press('Control+Alt+d');
+  await expect(show).toBeVisible();
+  send('OFF', '1');
+  await expect(page.getByRole('timer')).toContainText('14 s');
+  await expect(exit).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  send('OFF', '16');
+  await expect(page.getByRole('timer')).toHaveAttribute('data-blank', 'true');
+  await expect(page.getByRole('switch')).toHaveCount(0);
+  await page.keyboard.press('Control+Alt+d');
+  await expect(show).toBeInViewport();
+  await expect(exit).toBeInViewport();
+});

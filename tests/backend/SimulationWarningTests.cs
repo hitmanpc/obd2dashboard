@@ -45,6 +45,23 @@ public class SimulationWarningTests
     }
 
     [Fact]
+    public void MissingRpmSuppressesOnlyRunningDependentLimitsInSimulation()
+    {
+        var state = Manual with { OilPressure = 0, Voltage = 10, Slip = 1800, TransTemp = 230 };
+        _simulation.Apply(state with { Missing = ["RPM"] });
+        var frame = Frame();
+        Assert.False(frame.ContainsKey("RPM"));
+        Assert.Equal("0", frame["OilPressure"]);
+        Assert.Equal("warning: High transmission temperature", Assert.Single(Alerts(frame)));
+
+        _simulation.Apply(state);
+        var restored = Alerts(Frame());
+        Assert.Contains("critical: Low oil pressure", restored);
+        Assert.Contains("critical: Low module voltage", restored);
+        Assert.Contains("critical: High converter slip", restored);
+    }
+
+    [Fact]
     public void SensorLossAndFaultsCannotCreateTemperatureOrPressureAlarms()
     {
         _simulation.Apply(Manual with { Faults = ["hotTransmission", "transSensor", "lowOilPressure", "stall"],
