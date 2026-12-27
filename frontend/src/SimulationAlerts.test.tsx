@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import MustangDashboard from './components/MustangDashboard';
 import { ObdData } from './types';
 
@@ -44,4 +44,69 @@ test('shows a charging fault only on the explicit simulated fault flag', () => {
   expect(screen.queryByRole('alert')).toBeNull();
   rerender(cluster({ ChargingFault: '1', Source: 'live' }));
   expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('prioritizes simulated alerts and keeps the complete list available on demand', () => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+  try {
+    const warnings = [
+      { severity: 'advisory', message: 'Low fuel' },
+      { severity: 'critical', message: 'Low oil pressure' },
+      { severity: 'warning', message: 'High oil temperature' },
+      { severity: 'critical', message: 'High cylinder head temperature' },
+    ];
+    const frame = { SimulationMode: 'city', SimulationAlerts: JSON.stringify(warnings) };
+    const { rerender } = render(cluster(frame));
+    expect(screen.getByRole('alert')).toHaveTextContent('critical · Low oil pressure');
+    const open = () => fireEvent.click(screen.getByRole('button', { name: 'Show all simulated alerts (4)' }));
+    open();
+    const list = within(screen.getByRole('dialog'));
+    const messages = list.getAllByRole('listitem').map(item => item.textContent);
+    expect(messages).toEqual([
+      'critical Low oil pressure', 'critical High cylinder head temperature',
+      'warning High oil temperature', 'advisory Low fuel',
+    ]);
+    fireEvent.click(list.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    open();
+    rerender(cluster(frame, true));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    rerender(cluster({ ...frame, Source: 'live' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+  } finally {
+    Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
+    Reflect.deleteProperty(HTMLDialogElement.prototype, 'close');
+  }
+});
+
+test('authoritative remote alerts suppress legacy thresholds, including empty and malformed lists', () => {
+  const frame = { SimulationMode: 'manual', FuelLevel: '1', CoolantTemp: '120' };
+  const { rerender } = render(cluster(frame));
+  expect(screen.getByRole('alert')).toHaveTextContent('Low fuel');
+  for (const SimulationAlerts of ['[]', 'bad', '{}', '[null,{"severity":"fake","message":"Error"}]']) {
+    rerender(cluster({ ...frame, SimulationAlerts }));
+    expect(screen.queryByRole('alert')).toBeNull();
+  }
+});
+
+test('keeps oil, engine and head readings separate and clears unsupported converter data', () => {
+  const frame = {
+    SimulationMode: 'manual', OilTemp: '222', EngineTemp: '188',
+    HeadTemp: '212', ConverterSlip: '15', ConverterLocked: '0',
+  };
+  const { rerender } = render(cluster(frame));
+  expect(screen.getByLabelText('Oil temperature 222 degrees Fahrenheit')).toBeInTheDocument();
+  expect(screen.getByText('OIL TEMP')).toBeInTheDocument();
+  expect(screen.getByRole('img')).toHaveAccessibleDescription(
+    /cylinder head temperature 212 degrees Fahrenheit, converter slip 15 RPM, converter Unlocked/);
+  rerender(cluster({ ...frame, OilTemp: undefined, HeadTemp: 'invalid', ConverterSlip: undefined }));
+  expect(screen.getByLabelText('Oil temperature unavailable')).toBeInTheDocument();
+  expect(screen.getByRole('img')).toHaveAccessibleDescription(
+    /cylinder head temperature unavailable, converter slip unavailable, converter lock unavailable/);
+  rerender(cluster({ ...frame, Source: 'live' }));
+  expect(screen.getByLabelText('Engine temperature 188 degrees Fahrenheit')).toBeInTheDocument();
+  expect(screen.queryByText('OIL TEMP')).toBeNull();
+  expect(screen.queryByText('CHT')).toBeNull();
 });

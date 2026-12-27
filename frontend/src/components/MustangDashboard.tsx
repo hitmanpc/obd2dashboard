@@ -3,6 +3,7 @@ import { ObdData, SpeedUnit } from '../types';
 import { arcPath, clamp, polar, SmallGaugeScale, SpeedTicks, useTachometer } from './clusterGeometry';
 import TemperatureIcon from './TemperatureIcon';
 import OilTemperatureIcon from './OilTemperatureIcon';
+import SimulationWarnings, { parseWarnings } from './SimulationWarnings';
 import './MustangDashboard.css';
 
 interface Props {
@@ -30,17 +31,24 @@ function describe(value: number | undefined, unit: string) {
 const selectors = ['P', 'R', 'N', 'D', 'S'];
 
 // Geometry and styling ported directly from docs/design/MustangDashboard_992026.html.
-const MustangDashboard: React.FC<Props> = ({ data, speedUnit, isStale, gaugeTest }) => {
+const MustangDashboard: React.FC<Props> = ({ data: snapshot, speedUnit, isStale, gaugeTest }) => {
+  const data: ObdData = isStale ? {} : snapshot;
   const prefix = useId();
   const id = (name: string) => `${prefix}-${name}`;
   const url = (name: string) => `url(#${id(name)})`;
+  const remote = !isStale && data.Source === 'simulated' && !!data.SimulationMode;
   const rpm = reading(data.RPM);
   const speed = reading(data.Speed);
   const gear = typeof data.Gear === 'string' && /^(?:[PRNDS]|[0-9]{1,2})$/.test(data.Gear) ? data.Gear : undefined;
   const gearSelector = data.GearSelector && selectors.includes(data.GearSelector) ? data.GearSelector : undefined;
   const transTemp = reading(data.TransTemp, -Infinity);
   const oilPressure = reading(data.OilPressure);
-  const engineTemp = reading(data.EngineTemp, -Infinity);
+  const temperature = remote ? reading(data.OilTemp, -40, 350) : reading(data.EngineTemp, -Infinity);
+  const temperatureLabel = remote ? 'Oil temperature' : 'Engine temperature';
+  const headTemp = remote ? reading(data.HeadTemp, -40, 350) : undefined;
+  const slip = remote ? reading(data.ConverterSlip, 0, 3000) : undefined;
+  const lock = slip === undefined ? undefined :
+    data.ConverterLocked === '1' ? 'Locked' : data.ConverterLocked === '0' ? 'Unlocked' : undefined;
   const coolantCelsius = reading(data.CoolantTemp ?? data['Coolant Temp'], -40, 215);
   const coolantTemp = coolantCelsius === undefined ? undefined : coolantCelsius * 9 / 5 + 32;
   const odometer = reading(data.Odometer);
@@ -50,9 +58,12 @@ const MustangDashboard: React.FC<Props> = ({ data, speedUnit, isStale, gaugeTest
   const rangeToEmpty = reading(data.RangeToEmpty);
   const coolantPercent = clamp(((coolantTemp ?? 100) - 100) / 160) * 100;
   const sportPlus = data.DriveMode === 'S+';
-  // Fixture thresholds only. Never infer a vehicle warning from these values.
+  // Controlled frames own their thresholds. Even an empty list overrides
+  // local fixture defaults. Older replays still use the original rules.
+  const controlled = remote && data.SimulationAlerts !== undefined;
+  const warnings = controlled ? parseWarnings(data.SimulationAlerts ?? '') : [];
   const alerts: string[] = [];
-  if (!isStale && data.Source === 'simulated') {
+  if (!controlled && !isStale && data.Source === 'simulated') {
     if (coolantCelsius !== undefined && coolantCelsius >= 110) alerts.push('High coolant temperature');
     if (fuelLevel !== undefined && fuelLevel <= 10) alerts.push('Low fuel');
     if (data.ChargingFault === '1') alerts.push('Charging fault');
@@ -61,7 +72,8 @@ const MustangDashboard: React.FC<Props> = ({ data, speedUnit, isStale, gaugeTest
       alerts.push(`DTC ${data.DiagnosticCode}`);
     }
   }
-  const hasReadings = alerts.length > 0 || sportPlus || [rpm, speed, gear, gearSelector, transTemp, oilPressure, engineTemp,
+  const hasReadings = alerts.length > 0 || warnings.length > 0 || sportPlus || [
+    rpm, speed, gear, gearSelector, transTemp, oilPressure, temperature, headTemp, slip,
     coolantTemp, odometer, fuelLevel, moduleVoltage, rangeToEmpty].some(value => value !== undefined);
   const status = isStale ? 'Stale' : !hasReadings ? 'Unavailable'
     : data.Source === 'simulated' ? 'Simulated' : data.Source === 'live' ? 'Live' : 'Source unknown';
@@ -82,7 +94,11 @@ const MustangDashboard: React.FC<Props> = ({ data, speedUnit, isStale, gaugeTest
     `selector ${gearSelector ?? 'unavailable'}`,
     `transmission temperature ${describe(transTemp, 'degrees Fahrenheit')}`,
     `oil pressure ${describe(oilPressure, 'PSI')}`,
-    `engine temperature ${describe(engineTemp, 'degrees Fahrenheit')}`,
+    `${temperatureLabel.toLowerCase()} ${describe(temperature, 'degrees Fahrenheit')}`,
+    ...(remote ? [
+      `cylinder head temperature ${describe(headTemp, 'degrees Fahrenheit')}`,
+      `converter slip ${describe(slip, 'RPM')}, converter ${lock ?? 'lock unavailable'}`,
+    ] : []),
     `odometer ${odometer === undefined ? 'unavailable' : odometer.toFixed(1) + ' ' + distanceUnit}`,
     `range ${describe(rangeToEmpty, distanceUnit)}`,
     `coolant ${describe(coolantTemp, 'degrees Fahrenheit')}`,
@@ -103,6 +119,7 @@ const MustangDashboard: React.FC<Props> = ({ data, speedUnit, isStale, gaugeTest
         ['ACC', 'RUN', 'START'].includes(data.Ignition) &&
         <span className="ignition-badge">{data.Ignition}</span>}
     </div>
+    {warnings.length > 0 && data.Ignition !== 'OFF' && <SimulationWarnings warnings={warnings} />}
     {alerts.length > 0 && <div role="alert" className="simulation-alert" data-combined={alerts.length > 3}>
       Simulated · {alerts.join(' · ')}
     </div>}
@@ -264,14 +281,14 @@ const MustangDashboard: React.FC<Props> = ({ data, speedUnit, isStale, gaugeTest
           <text x="913" y="532" textAnchor="middle" className="small">OIL PRESS</text>
         </g>
 
-        <g id={id("engineGauge")} aria-label={`Engine temperature ${describe(engineTemp, 'degrees Fahrenheit')}`}>
+        <g id={id("engineGauge")} aria-label={`${temperatureLabel} ${describe(temperature, 'degrees Fahrenheit')}`}>
           <circle cx="1121" cy="397" r="75" fill="#030506" stroke="#77818a" strokeWidth="1.5"/>
-          <SmallGaugeScale cx={1121} value={engineTemp} min={140} max={340} blueBand={url("blueBand")} />
+          <SmallGaugeScale cx={1121} value={temperature} min={140} max={340} blueBand={url("blueBand")} />
           <TemperatureIcon transform="translate(1089 367)" />
-          <text x="1121" y="464" textAnchor="middle" className="label">{display(engineTemp, '°F')}</text>
+          <text x="1121" y="464" textAnchor="middle" className="label">{display(temperature, '°F')}</text>
           <text x="1070" y="496" textAnchor="middle" className="label">140</text>
           <text x="1172" y="496" textAnchor="middle" className="label">340</text>
-          <text x="1121" y="532" textAnchor="middle" className="small">ENG TEMP</text>
+          <text x="1121" y="532" textAnchor="middle" className="small">{remote ? 'OIL TEMP' : 'ENG TEMP'}</text>
         </g>
       </g>
 
@@ -350,6 +367,11 @@ const MustangDashboard: React.FC<Props> = ({ data, speedUnit, isStale, gaugeTest
           <text x="1577" y="615" className="label">F</text>
         </g>
       </g>
+      {remote && <text x="960" y="707" textAnchor="middle" fontSize="24">
+        <tspan className="label">CHT </tspan>{display(headTemp, '°F')}
+        <tspan className="label" dx="42">CONVERTER SLIP </tspan>{display(slip, ' RPM')}
+        <tspan dx="24">{lock ?? '—'}</tspan>
+      </text>}
       </g>
     </svg>
     </div>

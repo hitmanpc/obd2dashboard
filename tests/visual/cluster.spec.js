@@ -173,3 +173,60 @@ test('Wisecoco ACC simulation restores the display and stops on stale data', asy
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole('status')).toHaveText('Stale');
 });
+
+test('controlled alerts keep the highest priority visible and expose the whole list', async ({ page }) => {
+  let socket;
+  await page.routeWebSocket('**/ws', client => { socket = client; });
+  await page.setViewportSize({ width: 1920, height: 720 });
+  await page.goto('http://127.0.0.1:8135/');
+  await expect.poll(() => !!socket).toBe(true);
+  const send = (alerts) => socket.send(JSON.stringify({
+    Source: 'simulated', SpeedUnit: 'mph', SimulationMode: 'manual', Ignition: 'RUN',
+    Speed: '65', RPM: '2200', Gear: '6', GearSelector: 'D', OilPressure: '34',
+    OilTemp: '208', TransTemp: '256', HeadTemp: '211', ConverterSlip: '0',
+    ConverterLocked: '1', SimulationAlerts: JSON.stringify(alerts),
+  }));
+  send([{ severity: 'advisory', message: 'DTC P0729' },
+    { severity: 'critical', message: 'High transmission temperature' }]);
+  const banner = page.getByRole('alert');
+  await expect(banner).toContainText('High transmission temperature');
+  await checkLayout(page);
+  await page.getByRole('button', { name: 'Show all simulated alerts (2)' }).click();
+  await expect(page.getByRole('dialog')).toContainText('DTC P0729');
+  await page.getByRole('button', { name: 'Close' }).click();
+  send([]);
+  await expect(banner).toHaveCount(0);
+});
+
+test('Wisecoco keeps desktop controls available through remote OFF and paused blanking', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 720 });
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+  await page.route('http://127.0.0.1:3000/**', route =>
+    route.continue({ url: route.request().url().replace(':3000/', ':8135/') }));
+  await page.route('http://127.0.0.1:3081/**', route => route.fulfill({
+    status: 204, headers: { 'Access-Control-Allow-Origin': 'http://127.0.0.1:3000' },
+  }));
+  let socket;
+  const send = (Ignition, SimulationOffSeconds) => socket.send(JSON.stringify({
+    Source: 'simulated', SpeedUnit: 'mph', Speed: '0', RPM: '0',
+    SimulationMode: 'shutdown', Ignition, SimulationOffSeconds,
+  }));
+  await page.routeWebSocket('**/ws', client => { socket = client; send('RUN'); });
+  await page.goto('http://127.0.0.1:3000/?kiosk=1');
+  const show = page.getByRole('button', { name: 'Show desktop' });
+  const exit = page.getByRole('button', { name: 'Exit to desktop' });
+  await expect(page.getByRole('status')).toContainText('RUN');
+  await page.keyboard.press('Control+Alt+d');
+  await expect(show).toBeVisible();
+  send('OFF', '1');
+  await expect(page.getByRole('timer')).toContainText('14 s');
+  await expect(exit).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  send('OFF', '16');
+  await expect(page.getByRole('timer')).toHaveAttribute('data-blank', 'true');
+  await expect(page.getByRole('switch')).toHaveCount(0);
+  await page.keyboard.press('Control+Alt+d');
+  await expect(show).toBeInViewport();
+  await expect(exit).toBeInViewport();
+});
