@@ -45,8 +45,8 @@ function App(): JSX.Element {
               strokeWidth="2" fill={night ? 'currentColor' : 'none'} />
           </svg>
         </button>
-        {kiosk && <KioskControls remote={remote} testing={!!preview} onGaugeTest={canTest ? toggle : undefined} />}
       </>}
+      {kiosk && <KioskControls remote={remote} testing={!!preview} onGaugeTest={canTest ? toggle : undefined} />}
     </main>
   );
 }
