@@ -95,7 +95,14 @@ if ! grep -Eq '^[[:space:]]*(export[[:space:]]+)?OBD_DEVICE[[:space:]]*=' .env; 
 fi
 unset OBD_MODE IMAGE_TAG
 compose=(docker compose -f docker-compose.emulator.yml)
-"${compose[@]}" build
+if [[ -n ${PREBUILT_REGISTRY:-} ]]; then
+    # Building here saturates the Pi's connection and can take the old dashboard
+    # off the network. The simulator still builds here, usually from cache.
+    bash deploy-pi.sh --local --download-only
+    "${compose[@]}" build obd_emulator
+else
+    "${compose[@]}" build
+fi
 "${compose[@]}" pull check
 touch "$backup/cutover"
 docker stop "${previous[@]}"
