@@ -7,13 +7,14 @@ let socket: TestSocket;
 class TestSocket {
   static OPEN = 1;
   readyState = TestSocket.OPEN;
-  send = jest.fn();
-  close = jest.fn();
+  send = vi.fn();
+  close = vi.fn();
   onopen?: () => void;
   onclose?: () => void;
   onmessage?: (event: MessageEvent) => void;
 
   constructor() {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
     socket = this;
   }
 
@@ -28,13 +29,13 @@ class TestSocket {
 }
 
 beforeEach(() => {
-  jest.useFakeTimers();
+  vi.useFakeTimers();
   window.WebSocket = TestSocket as unknown as typeof WebSocket;
 });
 
 afterEach(() => {
   window.WebSocket = OriginalWebSocket;
-  jest.useRealTimers();
+  vi.useRealTimers();
 });
 
 test('sends one command and waits for matching speed and unit telemetry', () => {
@@ -70,7 +71,7 @@ test('disables the control on disconnect and uses the new socket after reconnect
   expect(button).toBeDisabled();
   expect(screen.getByRole('status')).toHaveTextContent('Stale');
   expect(screen.getByLabelText('Speed unavailable')).toBeInTheDocument();
-  act(() => { jest.advanceTimersByTime(3000); });
+  act(() => { vi.advanceTimersByTime(3000); });
   act(() => socket.onopen?.());
   socket.telemetry('62.1', 'mph');
   expect(button).toHaveAccessibleName('Switch speed to km/h');
@@ -105,13 +106,13 @@ test('replayed or invalid frames cannot prevent expiry, and a new sample restore
   act(() => socket.onopen?.());
   const frame = { Source: 'live', SpeedUnit: 'km/h', Speed: '15', timestamp: '2024-01-01T00:00:00Z' };
   socket.frame(frame);
-  act(() => { jest.advanceTimersByTime(2500); });
+  act(() => { vi.advanceTimersByTime(2500); });
   socket.frame(frame);
   socket.frame({ ...frame, timestamp: 'invalid' });
   socket.frame({ SpeedUnit: 'knots', Speed: '60' });
   act(() => socket.onmessage?.(new MessageEvent('message', { data: '{' })));
   expect(screen.getByRole('status')).toHaveTextContent('Live');
-  act(() => { jest.advanceTimersByTime(500); });
+  act(() => { vi.advanceTimersByTime(500); });
   expect(screen.getByRole('status')).toHaveTextContent('Stale');
   expect(screen.getByLabelText('Speed unavailable')).toBeInTheDocument();
   expect(screen.getByRole('button')).toHaveAccessibleName('Switch speed to mph');
@@ -136,7 +137,7 @@ test('shows coolant, ECU voltage and fuel values and clears all three when stale
   expect(screen.getByText('13.82 V')).toBeInTheDocument();
   expect(screen.getByRole('img')).toHaveAccessibleDescription(/ECU voltage 13.82 V/);
 
-  act(() => { jest.advanceTimersByTime(3000); });
+  act(() => { vi.advanceTimersByTime(3000); });
   expect(screen.getByRole('status')).toHaveTextContent('Stale');
   expect(screen.getByRole('img')).toHaveAccessibleDescription(/coolant unavailable, ECU voltage unavailable, fuel unavailable/);
   expect(screen.queryByText(/13.82 V|53%|248°F/)).not.toBeInTheDocument();

@@ -4,8 +4,8 @@ COPY package.json package-lock.json ./
 RUN npm ci
 COPY public/ ./public/
 COPY src/ ./src/
-COPY tsconfig.json .
-CMD ["npm", "start"]
+COPY index.html tsconfig.json vite.config.ts ./
+CMD ["npm", "start", "--", "--host"]
 
 FROM development AS build
 RUN npm run build

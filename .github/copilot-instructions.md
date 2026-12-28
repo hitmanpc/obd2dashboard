@@ -76,7 +76,7 @@ Violating these will cause intermittent OBD failures:
 
 ## Test Framework and Testing Guidance
 
-- Frontend tests use Jest via Create React App (`react-scripts test`) with React Testing Library:
+- Frontend tests use Vitest (configured in `frontend/vite.config.ts`) with React Testing Library:
 - `@testing-library/react`
 - `@testing-library/jest-dom`
 - `@testing-library/user-event`
@@ -113,7 +113,7 @@ Frontend:
 
 ```bash
 cd frontend
-npm test -- --watchAll=false
+npm test -- --run
 ```
 
 Backend/solution validation:
