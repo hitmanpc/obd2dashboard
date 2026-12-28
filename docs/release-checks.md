@@ -29,3 +29,16 @@ verify the upstream action runtime, release notes and runner requirements.
 runs on Node 24 and requires runner 2.327.1 or newer. The Pi checkout keeps
 credential persistence disabled. Check the runner version in the latest
 self-hosted job's setup log before updating the Pi workflow.
+
+## Dependency audit
+
+The weekly **Dependency Updates** workflow prints the full npm audit. It fails
+for any finding in a shipped dependency or a critical one in a development tool.
+React, React DOM and web-vitals ship in the browser bundle. The production image
+serves static files from nginx without Node or `node_modules`.
+
+The remaining findings come from development tools pinned by `react-scripts` 5
+(webpack-dev-server and SVG tooling). Their fixes need major versions that
+`react-scripts` 5 does not support, so clearing them means replacing it. The
+`overrides` in `frontend/package.json` can be removed with it. Until then, run
+`npm start` only on a trusted network.
