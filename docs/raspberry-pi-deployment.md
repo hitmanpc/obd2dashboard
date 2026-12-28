@@ -71,6 +71,14 @@ The installer clones or fast-forwards main in `~/Documents/obd2dashboard`.
 It builds the checked-out revision before replacing containers. To use a
 published pair of compatible images instead, export `IMAGE_TAG` with their
 shared tag before running the script. The script exits on pull or build failure.
+
+The [Pi workflow](https://github.com/hitmanpc/obd2dashboard/actions/workflows/deploy-local.yml)
+builds the emulator mode backend and frontend on GitHub for each commit on main.
+The Pi downloads both before replacing containers. Later starts reuse them while
+the checkout matches. In desktop mode the Pi downloads them without starting
+anything. The simulated adapter image is still built on the Pi. Running the
+script by hand at a commit without downloaded images builds everything on the Pi.
+
 To update later, run the following from the Pi.
 
 ```bash
