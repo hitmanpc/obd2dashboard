@@ -63,10 +63,11 @@ def adapter(port, rpm):
 
 
 @contextmanager
-def backend(port):
+def backend(port, *, controls=False):
     with subprocess.Popen(
         ["dotnet", str(BACKEND), "--urls", "http://127.0.0.1:0"],
-        env=dict(os.environ, OBD_PORT=str(port), OBD_SOURCE="simulated"),
+        env=dict(os.environ, OBD_PORT=str(port), OBD_SOURCE="simulated",
+                 OBD_SIMULATION_CONTROLS="1" if controls else "0"),
         stdout=subprocess.PIPE, text=True,
     ) as process:
         try:

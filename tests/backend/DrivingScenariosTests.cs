@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Text.Json;
 using ObdDashboard.Services;
 using Xunit;
 
@@ -127,6 +128,88 @@ public class DrivingScenariosTests
             Assert.True(Change(key) > 0);
         Assert.True(Change("RPM") < 0);
         Assert.True(Change("OilPressure") < 0);
+    }
+
+    private static double Read(string route, double t, string field) =>
+        double.Parse(DrivingScenarios.Frame(route, t)[field], CultureInfo.InvariantCulture);
+
+    [Fact]
+    public void StarterDrawPrecedesIdleFlareAndCharging()
+    {
+        Assert.Equal("START", DrivingScenarios.Frame("cold", 0.5)["Ignition"]);
+        Assert.Equal("RUN", DrivingScenarios.Frame("cold", 1)["Ignition"]);
+        Assert.True(Read("cold", 0.5, "ModuleVoltage") < Read("cold", 0, "ModuleVoltage"));
+        Assert.True(Read("cold", 1, "ModuleVoltage") < Read("cold", 3, "ModuleVoltage"));
+        Assert.Equal(0, Read("cold", 0, "OilPressure"));
+        Assert.InRange(Read("cold", 0.5, "OilPressure"), 1, 29);
+        Assert.True(Read("cold", 2, "RPM") > Read("cold", 1, "RPM"));
+        Assert.True(Read("cold", 2, "RPM") > Read("cold", 12, "RPM"));
+    }
+
+    [Fact]
+    public void FluidsLagTheCylinderHeadAndRetainHeatAcrossDrivingPhases()
+    {
+        Assert.True(Read("cold", 40, "HeadTemp") > Read("cold", 40, "OilTemp"));
+        Assert.True(Read("cold", 40, "OilTemp") > Read("cold", 40, "TransTemp"));
+        Assert.True(Read("sequence", 136, "TransTemp") > Read("sequence", 118, "TransTemp"));
+        foreach (var t in new[] { 60, 88, 118, 136, 160, 181, 196, 212 })
+            foreach (var field in new[] { "CoolantTemp", "HeadTemp", "OilTemp", "TransTemp" })
+                Assert.Equal(Read("sequence", t - 0.0001, field), Read("sequence", t, field), 1);
+    }
+
+    [Fact]
+    public void ShiftsTakeTimeAndConverterLocksAfterTheShift()
+    {
+        double Rpm(double t) => Read("acceleration", t, "RPM");
+        Assert.InRange(Math.Abs(Rpm(2.999) - Rpm(3)), 0, 10);
+        Assert.True(Rpm(3) > Rpm(3.25) && Rpm(3.25) > Rpm(3.55));
+        Assert.True(Read("passing", 3.25, "RPM") > Read("passing", 3, "RPM"));
+        Assert.True(Read("passing", 3.55, "RPM") > Read("passing", 3.25, "RPM"));
+        Assert.Equal("0", DrivingScenarios.Frame("acceleration", 11.6)["ConverterLocked"]);
+        Assert.True(Read("acceleration", 11.6, "ConverterSlip") > Read("acceleration", 12, "ConverterSlip"));
+        Assert.Equal("1", DrivingScenarios.Frame("acceleration", 12.3)["ConverterLocked"]);
+    }
+
+    [Fact]
+    public void EarlyShiftOnShortGearingCanSpanTheScheduledShiftPoint()
+    {
+        var setup = new SimulationSettings { AxleRatio = 5, TireDiameter = 20 };
+        string ReadAt(double t, string field) => DrivingScenarios.Frame("acceleration", t, setup)[field];
+        int Rpm(double t) => int.Parse(ReadAt(t, "RPM"), CultureInfo.InvariantCulture);
+        // 2→3 occurs around 31.3 mph in the 8→35 mph segment, before the 3 s keyframe.
+        var threshold = 6150 * Math.PI * 20 / (1056 * 5 * 2.34);
+        var shift = 1 + (threshold - 8) * 2 / 27;
+        Assert.Equal("2", ReadAt(shift - 0.001, "Gear"));
+        Assert.Equal("3", ReadAt(shift + 0.001, "Gear"));
+        Assert.InRange(Math.Abs(Rpm(shift - 0.001) - Rpm(shift + 0.001)), 0, 10);
+        Assert.InRange(Math.Abs(Rpm(2.999) - Rpm(3.001)), 0, 15);
+        Assert.True(Rpm(shift) > Rpm(3) && Rpm(3) > Rpm(shift + 0.55));
+    }
+
+    private sealed class Clock : TimeProvider
+    {
+        public long Milliseconds;
+        public override long TimestampFrequency => 1000;
+        public override long GetTimestamp() => Milliseconds;
+    }
+
+    [Theory]
+    [InlineData(3.31, 27)]
+    [InlineData(5, 20)]
+    [InlineData(2, 40)]
+    public void HealthySequenceRemainsClearBetweenWholeSeconds(double axle, double diameter)
+    {
+        var clock = new Clock();
+        var simulation = new Simulation(clock);
+        simulation.Apply(new SimulationSettings("sequence", Faults: [])
+            { AxleRatio = (decimal)axle, TireDiameter = (decimal)diameter });
+        for (; clock.Milliseconds < 241000; clock.Milliseconds += 50)
+        {
+            Assert.True(simulation.TryFrame("mph", out var json));
+            using var data = JsonDocument.Parse(json);
+            var alerts = data.RootElement.GetProperty("SimulationAlerts").GetString();
+            Assert.True(alerts == "[]", $"{clock.Milliseconds} ms: {alerts}");
+        }
     }
 
     [Fact]
