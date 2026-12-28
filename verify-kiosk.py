@@ -179,6 +179,34 @@ def verify(platform, display=None):
 UNIT = "obd2dashboard-kiosk.service"
 
 
+def start_kiosk(options):
+    # The supervisor can release its lock before systemd finishes collecting
+    # the transient cgroup. Reuse its name so competing starts cannot overlap.
+    lock = STATE / "lock"
+    command = ["systemd-run", "--user", "--collect", "--unit=" + UNIT,
+               "--property=ExitType=cgroup", *options, "gio", "launch", str(ENTRY)]
+    retries = 10
+    for attempt in range(retries + 1):
+        if lock.exists():
+            check = subprocess.run(["flock", "-n", str(lock), "true"])
+            if check.returncode == 1:
+                print("Supervisor already running. Checking the existing browser.")
+                return
+            check.check_returncode()
+        result = subprocess.run(command, stderr=subprocess.PIPE, text=True, timeout=10,
+                                env=dict(os.environ, LC_ALL="C"))
+        if result.returncode == 0 or f"Unit {UNIT} was already loaded" not in result.stderr:
+            print(result.stderr, end="", file=sys.stderr)
+            result.check_returncode()
+            return
+        if attempt == retries:
+            raise SystemExit(f"{UNIT} is still loaded after {retries} retries. "
+                             "Check the user service before retrying start-kiosk.")
+        if attempt == 0:
+            print(f"Waiting for systemd to release {UNIT}.")
+        time.sleep(1)
+
+
 def stop_test():
     # Only the temporary gio launch created by start-kiosk is in scope.
     props = output("systemctl", "--user", "show", UNIT, "-p", "Transient", "-p", "ExecStart")
@@ -304,15 +332,7 @@ def main(operation):
     if operation == "refresh":
         subprocess.run(["bash", "kiosk.sh", "refresh"], check=True)
     if operation in ("start", "refresh"):
-        # Launch the actual XDG entry. A transient user service keeps the
-        # desktop process independent of the runner's lifetime.
-        lock = STATE / "lock"
-        if not lock.exists() or subprocess.run(["flock", "-n", str(lock), "true"]).returncode == 0:
-            subprocess.run(["systemd-run", "--user", "--collect", "--unit=obd2dashboard-kiosk",
-                            "--property=ExitType=cgroup", *options,
-                            "gio", "launch", str(ENTRY)], check=True)
-        else:
-            print("Supervisor already running. Checking the existing browser.")
+        start_kiosk(options)
     verify(desktop["Type"], display)
 
 

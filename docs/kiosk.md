@@ -154,6 +154,11 @@ entry and a copy of the launcher in `~/.local/lib/obd2dashboard/kiosk.sh`.
 It leaves other autostart files, desktop power preferences and the user's
 regular browser profile alone. Use `refresh-kiosk` on an active Pi desktop
 to update and relaunch just this kiosk, or reinstall and log in again.
+If systemd still has the previous kiosk service loaded after the supervisor
+exits, the launcher retries once a second up to ten times. If the service
+remains loaded, inspect its status with
+`systemctl --user status obd2dashboard-kiosk.service` as the desktop user.
+Once it has exited, use `start-kiosk` and then `verify-kiosk` to confirm recovery.
 
 The kiosk uses an Incognito session in its own runtime directory for the
 local dashboard. Chromium's [basic password store](https://chromium.googlesource.com/chromium/src/+/HEAD/docs/linux/password_storage.md)

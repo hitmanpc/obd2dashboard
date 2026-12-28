@@ -2,6 +2,7 @@ import importlib.util
 import os
 from pathlib import Path
 import socket
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -143,6 +144,63 @@ class PanelTest(unittest.TestCase):
                 for first in (self.big, "HDMI-1 disconnected\n"):
                     with patch.object(kiosk, "output", side_effect=["0x01", props, first + self.active, info]):
                         self.assertEqual(kiosk.x11_window(":0", 128), expected)
+
+
+@patch.object(kiosk.time, "sleep")
+@patch.object(kiosk.subprocess, "run")
+class LaunchTest(unittest.TestCase):
+    collision = subprocess.CompletedProcess([], 1, stderr=(
+        "Failed to start transient service unit: Unit obd2dashboard-kiosk.service "
+        "was already loaded or has a fragment file.\n"))
+    ok = subprocess.CompletedProcess([], 0, stderr="")
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.state = Path(folder.name)
+        replacement = patch.object(kiosk, "STATE", self.state)
+        replacement.start()
+        self.addCleanup(replacement.stop)
+
+    def test_retry_same_transient_unit_until_collected(self, run, sleep):
+        run.side_effect = [self.collision, self.collision, self.ok]
+        kiosk.start_kiosk(["--setenv=DISPLAY=:0"])
+        self.assertEqual(sleep.call_count, 2)
+        for attempt in run.call_args_list:
+            self.assertEqual(attempt.args[0], [
+                "systemd-run", "--user", "--collect", "--unit=obd2dashboard-kiosk.service",
+                "--property=ExitType=cgroup", "--setenv=DISPLAY=:0",
+                "gio", "launch", str(kiosk.ENTRY)])
+
+    def test_supervisor_takes_lock_during_wait(self, run, sleep):
+        (self.state / "lock").touch()
+        run.side_effect = [self.ok, self.collision, subprocess.CompletedProcess([], 1)]
+        kiosk.start_kiosk([])
+        self.assertEqual([call.args[0][0] for call in run.call_args_list],
+                         ["flock", "systemd-run", "flock"])
+        sleep.assert_called_once_with(1)
+
+    def test_does_not_retry_unrelated_errors(self, run, sleep):
+        run.return_value = subprocess.CompletedProcess([], 1, stderr="Failed to connect to bus\n")
+        with patch.object(sys, "stderr"), self.assertRaises(subprocess.CalledProcessError):
+            kiosk.start_kiosk([])
+        run.assert_called_once()
+        sleep.assert_not_called()
+
+    def test_lock_error_prevents_launch(self, run, sleep):
+        (self.state / "lock").touch()
+        run.return_value = subprocess.CompletedProcess([], 66)
+        with self.assertRaises(subprocess.CalledProcessError):
+            kiosk.start_kiosk([])
+        run.assert_called_once_with(["flock", "-n", str(self.state / "lock"), "true"])
+        sleep.assert_not_called()
+
+    def test_persistent_collision_is_bounded(self, run, sleep):
+        run.return_value = self.collision
+        with self.assertRaisesRegex(SystemExit, "still loaded"):
+            kiosk.start_kiosk([])
+        self.assertEqual(sleep.call_count, 10)
+        self.assertEqual(run.call_count, 11)
 
 
 class KioskTest(unittest.TestCase):
