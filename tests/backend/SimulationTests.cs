@@ -11,6 +11,8 @@ public class SimulationTests
     private sealed class Clock : TimeProvider
     {
         public int Seconds;
+        public DateTimeOffset Utc = DateTimeOffset.UnixEpoch;
+        public override DateTimeOffset GetUtcNow() => Utc;
         public override long GetTimestamp() => Seconds * TimestampFrequency;
     }
 
@@ -18,6 +20,25 @@ public class SimulationTests
     {
         Assert.True(sim.TryFrame(unit, out var frame));
         return JsonSerializer.Deserialize<Dictionary<string, string>>(frame);
+    }
+
+    [Fact]
+    public void HostClockRollbackDoesNotReplayControlledFrames()
+    {
+        var clock = new Clock();
+        var sim = new Simulation(clock);
+        var drive = new SimulationSettings("city", Faults: []) { Rate = 4 };
+        sim.Apply(drive);
+        Assert.Equal("1970-01-01T00:00:00.0000000Z", Read(sim)["timestamp"]);
+        clock.Utc = clock.Utc.AddMinutes(-1);
+        clock.Seconds = 1;
+        var driving = Read(sim);
+        Assert.Equal("1970-01-01T00:00:01.0000000Z", driving["timestamp"]);
+        sim.Apply(drive with { Paused = true });
+        clock.Seconds = 3;
+        var paused = Read(sim);
+        Assert.Equal(driving["Speed"], paused["Speed"]);
+        Assert.Equal("1970-01-01T00:00:03.0000000Z", paused["timestamp"]);
     }
 
     [Fact]
