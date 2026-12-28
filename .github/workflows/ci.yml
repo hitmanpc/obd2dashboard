@@ -131,6 +131,29 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/recovery"
           "$RUNNER_TEMP/recovery/bin/pip" install websockets==15.0.1
           "$RUNNER_TEMP/recovery/bin/python" tests/emulator-recovery.py
+      - name: Deploy images built elsewhere, then reuse them
+        run: |
+          set -o pipefail
+          revision=$(git rev-parse HEAD)
+          export PREBUILT_REGISTRY=127.0.0.1:5000/test
+          docker run -d --name prebuilt-registry -p 127.0.0.1:5000:5000 registry:2
+          build() {
+            docker build --label "org.opencontainers.image.revision=$revision" --target "$3" \
+              -t "$PREBUILT_REGISTRY/pi-$1:$revision" "$2"
+            docker push "$PREBUILT_REGISTRY/pi-$1:$revision"
+            docker rmi "$PREBUILT_REGISTRY/pi-$1:$revision"
+          }
+          build obd_backend backend development
+          build react_frontend frontend production
+          bash deploy-pi.sh --local
+          for service in obd_backend react_frontend; do
+            container=$(docker compose -f docker-compose.emulator.yml ps -q "$service")
+            test "$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$container")" = "$revision"
+          done
+          docker rm -f prebuilt-registry
+          unset PREBUILT_REGISTRY
+          bash deploy-pi.sh --local | tee reuse.log
+          grep -q 'Using the images already built' reuse.log
       - name: Stop test containers
         if: always()
         run: docker compose -f docker-compose.emulator.yml down
