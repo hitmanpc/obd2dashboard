@@ -81,6 +81,28 @@ test('prioritizes simulated alerts and keeps the complete list available on dema
   }
 });
 
+test('replaces the leading alert as simultaneous faults escalate and recover', () => {
+  const coolant = { severity: 'warning', message: 'High coolant temperature' };
+  const pressure = { severity: 'critical', message: 'Low oil pressure' };
+  const fault = { severity: 'advisory', message: 'DTC P0301' };
+  const frame = (...alerts: typeof coolant[]) => cluster({
+    SimulationMode: 'manual', RPM: '1500', SimulationAlerts: JSON.stringify(alerts),
+  });
+  const { rerender } = render(frame(coolant, fault));
+  expect(screen.getByRole('alert')).toHaveTextContent('warning · High coolant temperature');
+  rerender(frame(coolant, fault, pressure));
+  expect(screen.getByRole('alert')).toHaveTextContent('critical · Low oil pressure');
+  expect(screen.getByRole('button', { name: 'Show all simulated alerts (3)' })).toBeInTheDocument();
+  rerender(frame(coolant, fault));
+  expect(screen.getByRole('alert')).toHaveTextContent('warning · High coolant temperature');
+  rerender(frame(fault));
+  expect(screen.getByRole('alert')).toHaveTextContent('advisory · DTC P0301');
+  rerender(frame());
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.queryByRole('button', { name: /Show all simulated alerts/ })).toBeNull();
+  expect(screen.getByRole('status')).toHaveTextContent('Simulated');
+});
+
 test('authoritative remote alerts suppress legacy thresholds, including empty and malformed lists', () => {
   const frame = { SimulationMode: 'manual', FuelLevel: '1', CoolantTemp: '120' };
   const { rerender } = render(cluster(frame));

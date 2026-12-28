@@ -50,8 +50,17 @@ while manual mode lets you set speed and RPM independently. The model uses the
 ([specification mirror](https://www.scribd.com/document/394205761/2016-Ford-f-150-Tech-Specs)).
 First through sixth use 4.17, 2.34, 1.52, 1.14, 0.86 and 0.69. Reverse uses 3.40.
 Locked RPM is mph × 1056 × axle ratio × gear ratio divided by tire circumference
-in inches. The model approximates unlocked slip, shift timing, kickdown, engine
-braking and warm-up. It does not reproduce the installed PCM tune.
+in inches. The model approximates unlocked slip, kickdown and engine braking.
+During a scheduled shift, turbine speed blends between ratios for 0.55 seconds.
+When speed, RPM and load permit, the converter clutch then engages over
+0.65 seconds. Watch the converter unlock during passing and lock again in cruise.
+
+During the first second of a cold start, voltage dips while oil pressure builds.
+Charging voltage recovers as idle flares and then settles. The 60-second
+warm-up compresses time. Cylinder head temperature responds first, followed
+by engine oil and transmission fluid. Temperatures carry through all eight
+phases of the combined drive and reset at the next cold start. These timings
+and temperatures are illustrative and do not reproduce the installed PCM tune.
 
 Driving scenarios integrate the fuel rate over playback time. The example tank
 starts at 65% of 16 US gallons and estimates range at 21.25 mpg. Fuel use continues
@@ -108,6 +117,23 @@ the browser origin for JSON writes. There is no user login. Anyone with network 
 to the emulator can change the simulation. Keep it off untrusted networks.
 
 ## Endurance check
+
+### Automated local drive
+
+On Linux with .NET 8, Python 3.10+ and websockets 15.0.1, run from the repository root.
+
+```bash
+dotnet build backend/ObdDashboard.csproj -c Release
+python3 tests/scenario_endurance.py
+```
+
+The test starts a temporary backend on a random loopback port and drives three
+complete 241-second sequences at 4× in about three minutes. It checks phase
+order, speed and RPM bounds, decreasing fuel, advancing timestamps, unexpected
+alerts and gaps of three seconds or longer. It prints a summary and stops its
+own backend. It never sends commands to the Pi.
+
+### Pi and LAN monitoring
 
 Reset to serial and leave the controls idle. With Python 3.10+ and websockets 15.0.1
 in the active environment, start these together on the Pi and a LAN computer.

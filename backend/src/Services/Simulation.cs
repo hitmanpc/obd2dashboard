@@ -12,6 +12,7 @@ public sealed class Simulation(TimeProvider clock)
     private readonly object _gate = new();
     private SimulationSettings _settings = SimulationSettings.Serial;
     private long _started;
+    private DateTime _startedUtc;
     private double _offset;
     private const int Duration = 15 * 60;
 
@@ -26,6 +27,10 @@ public sealed class Simulation(TimeProvider clock)
             var now = clock.GetTimestamp();
             var elapsed = clock.GetElapsedTime(_started, now).TotalSeconds;
             _offset = elapsed < Duration && settings.OnlyPlaybackChanged(_settings) ? Position(elapsed) : 0;
+            // The dashboard rejects replayed timestamps. Anchor a controlled session
+            // to UTC once and advance it with real elapsed time, even during pause.
+            _startedUtc = _settings.Mode == "serial" || elapsed >= Duration
+                ? clock.GetUtcNow().UtcDateTime : _startedUtc.AddSeconds(elapsed);
             _started = now;
             _settings = settings.Mode == "serial" ? SimulationSettings.Serial :
                 settings with { Faults = settings.Faults.ToArray(), Missing = settings.Missing.ToArray(),
@@ -36,7 +41,7 @@ public sealed class Simulation(TimeProvider clock)
 
     private double Position(double elapsed) => _offset + (_settings.Paused ? 0 : elapsed * (double)_settings.Rate);
 
-    private SimulationSettings Current(out double seconds, out int remaining)
+    private SimulationSettings Current(out double seconds, out int remaining, out DateTime sampled)
     {
         lock (_gate)
         {
@@ -44,13 +49,14 @@ public sealed class Simulation(TimeProvider clock)
             if (elapsed >= Duration) _settings = SimulationSettings.Serial;
             remaining = _settings.Mode == "serial" ? 0 : Duration - (int)elapsed;
             seconds = Position(elapsed);
+            sampled = _settings.Mode == "serial" ? default : _startedUtc.AddSeconds(elapsed);
             return _settings;
         }
     }
 
     public SimulationSettings Status()
     {
-        var state = Current(out _, out var remaining);
+        var state = Current(out _, out var remaining, out _);
         return state with { RemainingSeconds = remaining };
     }
 
@@ -58,14 +64,14 @@ public sealed class Simulation(TimeProvider clock)
     public bool TryFrame(string unit, out string json)
     {
         json = null;
-        var s = Current(out var seconds, out _);
+        var s = Current(out var seconds, out _, out var sampled);
         if (s.Mode == "serial") return false;
         if (s.Faults.Contains("signalLoss")) return true;
 
         var fields = s.Mode == "manual" ? Manual(s) : DrivingScenarios.Frame(s.Mode, seconds, s);
         fields["Source"] = "simulated";
         fields["SimulationMode"] = s.Mode;
-        fields["timestamp"] = clock.GetUtcNow().UtcDateTime.ToString("O");
+        fields["timestamp"] = sampled.ToString("O");
         fields["SpeedUnit"] = unit;
         ApplyFaults(fields, s, seconds);
         // Evaluate in the panel's native units before per-client metric conversion.

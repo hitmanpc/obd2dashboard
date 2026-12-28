@@ -30,6 +30,73 @@ public class SimulationWarningTests
         JsonSerializer.Deserialize<Dictionary<string, string>[]>(frame["SimulationAlerts"])
             .Select(a => $"{a["severity"]}: {a["message"]}").ToArray();
 
+    [Theory]
+    [InlineData("CoolantTemp", 109, 110, 115, "High coolant temperature")]
+    [InlineData("HeadTemp", 239, 240, 260, "High cylinder head temperature")]
+    [InlineData("OilTemp", 254, 255, 280, "High oil temperature")]
+    [InlineData("TransTemp", 224, 225, 250, "High transmission temperature")]
+    [InlineData("OilPressure", 16, 15, 7, "Low oil pressure")]
+    [InlineData("ModuleVoltage", 121, 120, 110, "Low module voltage")]
+    [InlineData("RPM", 6499, 6500, 7200, "Engine overspeed")]
+    [InlineData("ConverterSlip", 799, 800, 1500, "High converter slip")]
+    [InlineData("FuelLevel", 11, 10, 3, "Low fuel")]
+    [InlineData("RangeToEmpty", 11, 10, 3, "Low remaining range")]
+    public void EachLimitEscalatesAndRecoversWithoutLatching(
+        string field, int normal, int warning, int critical, string message)
+    {
+        SimulationSettings Sample(int value) => field switch
+        {
+            "CoolantTemp" => Manual with { Coolant = value },
+            "HeadTemp" => Manual with { HeadTemp = value },
+            "OilTemp" => Manual with { OilTemp = value },
+            "TransTemp" => Manual with { TransTemp = value },
+            "OilPressure" => Manual with { OilPressure = value },
+            "ModuleVoltage" => Manual with { Voltage = value / 10m },
+            "RPM" => Manual with { Rpm = value },
+            "ConverterSlip" => Manual with { Slip = value },
+            // Manual fuel levels 11, 10 and 3 yield 37, 34 and 10 miles.
+            // Isolate the two alerts so either one firing incorrectly fails the test.
+            "FuelLevel" => Manual with { Fuel = value, Missing = ["RangeToEmpty"] },
+            "RangeToEmpty" => Manual with { Fuel = value,
+                Limits = new() { Fuel = new(2, 1), Range = new(34, 10) } },
+            _ => throw new ArgumentOutOfRangeException(nameof(field))
+        };
+
+        string[] Check(SimulationSettings settings)
+        {
+            _simulation.Apply(settings);
+            return Alerts(Frame());
+        }
+
+        Assert.Empty(Check(Sample(normal)));
+        Assert.Equal($"warning: {message}", Assert.Single(Check(Sample(warning))));
+        Assert.Equal($"critical: {message}", Assert.Single(Check(Sample(critical))));
+        Assert.Empty(Check(Sample(critical) with { Missing = [field] }));
+        Assert.Equal($"warning: {message}", Assert.Single(Check(Sample(warning))));
+        Assert.Empty(Check(Sample(normal)));
+    }
+
+    [Fact]
+    public void ConcurrentFaultsEscalateAndClearIndependently()
+    {
+        _simulation.Apply(Manual with { Faults = ["overheat", "lowOilPressure", "misfire"] });
+        Assert.Equal(new[] { "warning: High coolant temperature", "warning: Engine misfire",
+            "advisory: DTC P0301" }, Alerts(Frame()));
+
+        _clock.Seconds = 6;
+        Assert.Equal(new[] { "critical: High coolant temperature", "warning: Low oil pressure",
+            "warning: Engine misfire", "advisory: DTC P0301" }, Alerts(Frame()));
+
+        _clock.Seconds = 12;
+        Assert.Equal(new[] { "critical: Low oil pressure", "critical: High coolant temperature",
+            "warning: Engine misfire", "advisory: DTC P0301" }, Alerts(Frame()));
+
+        _simulation.Apply(Manual with { Faults = ["misfire"] });
+        Assert.Equal(new[] { "warning: Engine misfire", "advisory: DTC P0301" }, Alerts(Frame()));
+        _simulation.Apply(Manual);
+        Assert.Empty(Alerts(Frame()));
+    }
+
     [Fact]
     public void ConfiguredBoundariesAreInclusiveAndOrdered()
     {
