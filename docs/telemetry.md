@@ -95,7 +95,7 @@ software behavior only.
 ## Repeatable checks
 
 From the repository root run `dotnet test obd2dashboard.sln -c Release` for
-the parser and polling tests. Run `npm test -- --watchAll=false` in `frontend`
+the parser and polling tests. Run `npm test -- --run` in `frontend`
 for dashboard tests.
 
 On Linux, after the Release build, run the scripted serial test with a

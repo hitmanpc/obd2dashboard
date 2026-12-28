@@ -35,7 +35,7 @@ Example prompts:
 - Improve speed arc behavior at edge values while preserving existing style.
 
 ## Frontend Test Author
-Use for Jest + React Testing Library coverage.
+Use for Vitest + React Testing Library coverage.
 
 Example prompts:
 - Add tests for websocket reconnect state transitions in the dashboard.

@@ -3,10 +3,10 @@ import App from './App';
 import { isLocalKiosk, useWebSocket } from './hooks/useWebSocket';
 import { WebSocketHookReturn } from './types';
 
-jest.mock('./hooks/useWebSocket');
+vi.mock('./hooks/useWebSocket');
 const feed: WebSocketHookReturn = {
   data: { Source: 'simulated', Speed: '42', RPM: '2260' },
-  speedUnit: 'mph', isConnected: true, isStale: false, toggleSpeedUnit: jest.fn(),
+  speedUnit: 'mph', isConnected: true, isStale: false, toggleSpeedUnit: vi.fn(),
 };
 
 function settings() {
@@ -19,19 +19,19 @@ function startTest() {
 }
 
 function advance(seconds = 4) {
-  act(() => { jest.advanceTimersByTime(seconds * 1000); });
+  act(() => { vi.advanceTimersByTime(seconds * 1000); });
 }
 
 beforeEach(() => {
-  jest.useFakeTimers();
-  jest.mocked(isLocalKiosk).mockReturnValue(true);
-  jest.mocked(useWebSocket).mockReturnValue(feed);
+  vi.useFakeTimers();
+  vi.mocked(isLocalKiosk).mockReturnValue(true);
+  vi.mocked(useWebSocket).mockReturnValue(feed);
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   HTMLDialogElement.prototype.close = function () { this.open = false; };
 });
 
 afterEach(() => {
-  jest.useRealTimers();
+  vi.useRealTimers();
   Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
   Reflect.deleteProperty(HTMLDialogElement.prototype, 'close');
 });
@@ -72,7 +72,7 @@ test('converts distances without resetting the test and stops on the latest snap
   const { rerender } = render(<App />);
   startTest();
   advance(12);
-  jest.mocked(useWebSocket).mockReturnValue({ ...feed, speedUnit: 'km/h',
+  vi.mocked(useWebSocket).mockReturnValue({ ...feed, speedUnit: 'km/h',
     data: { ...feed.data, Speed: '89' } });
   rerender(<App />);
   expect(screen.getByRole('img')).toHaveAccessibleDescription(/16 kilometers per hour.*19867[.]4 km.*356 km/);
@@ -88,17 +88,17 @@ test.each<Partial<WebSocketHookReturn>>([
   const { rerender } = render(<App />);
   startTest();
   advance(52);
-  jest.mocked(useWebSocket).mockReturnValue({ ...feed, ...change });
+  vi.mocked(useWebSocket).mockReturnValue({ ...feed, ...change });
   rerender(<App />);
   expect(screen.queryByRole('alert')).toBeNull();
   expect(screen.queryByText('Gauge test')).toBeNull();
-  jest.mocked(useWebSocket).mockReturnValue(feed);
+  vi.mocked(useWebSocket).mockReturnValue(feed);
   rerender(<App />);
   expect(screen.getByLabelText('Speed 42 miles per hour')).toBeInTheDocument();
 });
 
 test('keeps the gauge test off LAN dashboards', () => {
-  jest.mocked(isLocalKiosk).mockReturnValue(false);
+  vi.mocked(isLocalKiosk).mockReturnValue(false);
   render(<App />);
   settings();
   expect(screen.queryByRole('dialog')).toBeNull();
@@ -108,7 +108,7 @@ test('remote ignition takes over local tests, blanks after 15 s and restores on 
   const { rerender } = render(<App />);
   startTest();
   function update(Ignition: string, change: Partial<WebSocketHookReturn> = {}) {
-    jest.mocked(useWebSocket).mockReturnValue({ ...feed, ...change,
+    vi.mocked(useWebSocket).mockReturnValue({ ...feed, ...change,
       data: { ...feed.data, SimulationMode: 'manual', Ignition, ...change.data } });
     rerender(<App />);
   }
@@ -156,7 +156,7 @@ test('night mode survives dashboard reload in the same browser', () => {
 
 test('uses playback time for shutdown after reload, including pause, fast forward and recovery', () => {
   function update(SimulationOffSeconds: string, Ignition = 'OFF') {
-    jest.mocked(useWebSocket).mockReturnValue({ ...feed, data: {
+    vi.mocked(useWebSocket).mockReturnValue({ ...feed, data: {
       ...feed.data, SimulationMode: 'shutdown', Ignition, SimulationOffSeconds,
     } });
   }

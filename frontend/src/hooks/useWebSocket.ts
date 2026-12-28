@@ -41,7 +41,7 @@ export const useWebSocket = (): WebSocketHookReturn => {
   };
 
   useEffect(() => {
-    const url = new URL(getWebSocketUrl(window.location, process.env.NODE_ENV === 'development'));
+    const url = new URL(getWebSocketUrl(window.location, import.meta.env.MODE === 'development'));
     const kiosk = isLocalKiosk(new URL(window.location.href));
     const key = kiosk ? UNIT_KEY + '.kiosk' : UNIT_KEY;
     const saved = readUnit(key);

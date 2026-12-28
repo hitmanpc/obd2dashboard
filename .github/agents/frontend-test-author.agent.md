@@ -1,6 +1,6 @@
 ---
 name: Frontend Test Author
-description: "Use when adding or fixing Jest and React Testing Library coverage for dashboard rendering, websocket state transitions, and telemetry-driven UI behavior."
+description: "Use when adding or fixing Vitest and React Testing Library coverage for dashboard rendering, websocket state transitions, and telemetry-driven UI behavior."
 tools: [read, search, edit, execute]
 argument-hint: "Describe the behavior that must be tested or protected from regression."
 ---

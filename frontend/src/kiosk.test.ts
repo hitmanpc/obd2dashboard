@@ -1,10 +1,9 @@
-/* eslint-disable testing-library/no-node-access */
 import { setupKiosk } from './kiosk';
 
 test('only kiosk sessions hide the pointer and renew wake locks on visibility changes', () => {
-  const request = jest.fn().mockResolvedValue({});
-  const visible = jest.spyOn(document, 'visibilityState', 'get');
-  const listeners = jest.spyOn(document, 'addEventListener');
+  const request = vi.fn().mockResolvedValue({});
+  const visible = vi.spyOn(document, 'visibilityState', 'get');
+  const listeners = vi.spyOn(document, 'addEventListener');
   Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request } });
   try {
     setupKiosk();
@@ -26,7 +25,7 @@ test('only kiosk sessions hide the pointer and renew wake locks on visibility ch
     for (const [type, listener] of listeners.mock.calls) {
       if (type === 'visibilitychange') document.removeEventListener(type, listener);
     }
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
     Reflect.deleteProperty(navigator, 'wakeLock');
     document.documentElement.classList.remove('dashboard-kiosk');
     window.history.replaceState({}, '', '/');

@@ -1,5 +1,3 @@
-/* eslint-disable testing-library/no-container */
-/* eslint-disable testing-library/no-node-access */
 import { render, screen, within } from '@testing-library/react';
 import App from './App';
 import BottomInfoBar from './components/BottomInfoBar';
@@ -27,12 +25,12 @@ const mockDashboardData: ObdData = {
   GearSelector: 'D',
 };
 
-jest.mock('./hooks/useWebSocket', () => ({
+vi.mock('./hooks/useWebSocket', () => ({
   isLocalKiosk: () => false,
   useWebSocket: () => ({
     data: mockDashboardData,
     speedUnit: 'km/h' as const,
-    toggleSpeedUnit: jest.fn(),
+    toggleSpeedUnit: vi.fn(),
   }),
 }));
 

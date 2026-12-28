@@ -12,30 +12,30 @@ test.each([
 
 describe('WebSocket recovery', () => {
   const original = window.WebSocket;
-  const createSocket = jest.fn();
+  const createSocket = vi.fn();
 
   beforeEach(() => {
-    jest.useFakeTimers();
-    createSocket.mockImplementation(() => ({
+    vi.useFakeTimers();
+    createSocket.mockImplementation(function () { return {
       onclose: null,
       onmessage: null,
-      close: jest.fn(),
-    }));
+      close: vi.fn(),
+    }; });
     window.WebSocket = createSocket as unknown as typeof WebSocket;
   });
 
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
     localStorage.clear();
     window.WebSocket = original;
-    jest.useRealTimers();
+    vi.useRealTimers();
   });
 
   test.each([true, false])('restores confirmed units with storage available = %s', available => {
     if (!available) {
       const denied = () => { throw new Error('Storage denied'); };
-      jest.spyOn(Storage.prototype, 'getItem').mockImplementation(denied);
-      jest.spyOn(Storage.prototype, 'setItem').mockImplementation(denied);
+      vi.spyOn(Storage.prototype, 'getItem').mockImplementation(denied);
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(denied);
     }
     const { unmount } = renderHook(useWebSocket);
     const first = createSocket.mock.results[0].value;
@@ -43,7 +43,7 @@ describe('WebSocket recovery', () => {
     act(() => {
       first.onmessage(new MessageEvent('message', { data: JSON.stringify({ SpeedUnit: 'km/h' }) }));
       first.onclose();
-      jest.advanceTimersByTime(3000);
+      vi.advanceTimersByTime(3000);
     });
     expect(createSocket.mock.calls[1][0]).toMatch(/\/ws\?unit=km%2Fh$/);
     unmount();
@@ -54,7 +54,7 @@ describe('WebSocket recovery', () => {
   test('a fresh private session reads the launcher and saves only confirmed unit changes', async () => {
     const location = window.location;
     const fetch = window.fetch;
-    const request = jest.fn().mockResolvedValue({ ok: true, text: async () => 'km/h' });
+    const request = vi.fn().mockResolvedValue({ ok: true, text: async () => 'km/h' });
     Object.defineProperty(window, 'location', { configurable: true, value: new URL('http://127.0.0.1:3000/?kiosk=1') });
     window.fetch = request;
     try {
@@ -82,7 +82,7 @@ describe('WebSocket recovery', () => {
     const first = createSocket.mock.results[0].value;
     act(() => {
       first.onclose();
-      jest.advanceTimersByTime(3000);
+      vi.advanceTimersByTime(3000);
     });
     expect(createSocket).toHaveBeenCalledTimes(2);
     const second = createSocket.mock.results[1].value;
@@ -93,7 +93,7 @@ describe('WebSocket recovery', () => {
     expect(result.current.speedUnit).toBe('mph');
     act(() => second.onclose());
     unmount();
-    jest.advanceTimersByTime(3000);
+    vi.advanceTimersByTime(3000);
     expect(createSocket).toHaveBeenCalledTimes(2);
     expect(second.close).toHaveBeenCalledTimes(1);
   });
