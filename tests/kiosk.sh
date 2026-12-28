@@ -13,7 +13,7 @@ trap cleanup EXIT
 export HOME="$sandbox/Pi user"
 unset DISPLAY WAYLAND_DISPLAY XDG_RUNTIME_DIR XDG_STATE_HOME XDG_CONFIG_HOME
 # Keep real browsers, desktop commands and the network out of these tests.
-for tool in python3 bash mkdir grep install dirname flock rm mv mktemp rmdir; do
+for tool in python3 bash timeout mkdir grep install dirname flock rm mv mktemp rmdir; do
     ln -s "$(command -v "$tool")" "$sandbox/$tool"
 done
 mkdir -p "$HOME/.config/autostart"
@@ -49,6 +49,15 @@ cat >"$sandbox/systemd-run" <<'MOCK'
 echo desktop >>"$HOME/requests"
 MOCK
 chmod +x "$sandbox/systemd-run"
+cat >"$sandbox/xset" <<'MOCK'
+#!/bin/bash
+echo "xset $*" >>"$HOME/launches"
+case "$*" in
+    q) echo "  Monitor is $(cat "$HOME/monitor")" ;;
+    'dpms force on') echo On >"$HOME/monitor" ;;
+esac
+MOCK
+chmod +x "$sandbox/xset"
 chmod +x "$sandbox/curl" "$sandbox/chromium" "$sandbox/sleep"
 ln -s /bin/touch "$sandbox/touch"
 ln -s /bin/true "$sandbox/true"
@@ -77,6 +86,7 @@ for platform in x11 wayland; do
     panel="$(dirname "$launcher")/wisecoco.py"
     echo 'print("2560,0")' >"$panel"
     : >"$HOME/launches"
+    echo Off >"$HOME/monitor"
     bash "$launcher" run &
     supervisor=$!
     for _ in {1..100}; do
@@ -88,7 +98,13 @@ for platform in x11 wayland; do
     [[ $(grep -c -- "--ozone-platform=$platform" "$HOME/launches") -eq 2 ]]
     if [[ $platform == x11 ]]; then
         grep -Fq -- '--window-position=2560,0 --window-size=1920,720' "$HOME/launches"
-    elif grep -Fq -- '--window-position' "$HOME/launches"; then
+        # Wake a sleeping screen before the first browser. Leave an awake one alone.
+        { read -r first; read -r second; read -r third; read -r fourth; } <"$HOME/launches"
+        [[ $first == 'xset s reset' && $second == 'xset q' &&
+           $third == 'xset dpms force on' && $fourth == *--kiosk* ]]
+        [[ $(grep -c '^xset s reset' "$HOME/launches") -eq 2 ]]
+        [[ $(grep -c '^xset dpms' "$HOME/launches") -eq 1 ]]
+    elif grep -Eq -- '--window-position|^xset' "$HOME/launches"; then
         exit 1
     fi
     grep -Fq 'http://127.0.0.1:3000/?kiosk=1' "$HOME/launches"

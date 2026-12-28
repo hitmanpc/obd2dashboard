@@ -209,6 +209,31 @@ class KioskTest(unittest.TestCase):
         self.assertEqual(list(kiosk.power_settings(report)),
                          ["timeout:  600    cycle: 600", "DPMS is Enabled", "Monitor is On"])
 
+    @patch.object(kiosk.time, "sleep")
+    def test_sleeping_display_fails(self, _):
+        row = ('0 0 127.0.0.1:81 127.0.0.1:3000 users:(("chromium",pid=10,fd=3)) bytes_received:{}')
+        cases = [("DPMS is Enabled\n  Monitor is On", True), ("DPMS is Enabled\n  Monitor is Off", False),
+                 ("DPMS is Enabled\n  Monitor is in Standby", False), ("DPMS is Disabled", True)]
+        for report, passes in cases:
+            with self.subTest(report), patch.object(kiosk, "browser", return_value=10), \
+                    patch.object(kiosk, "x11_window", return_value=True), \
+                    patch.object(kiosk.shutil, "which", return_value="xset"), \
+                    patch.object(kiosk.subprocess, "check_output", return_value=report), \
+                    patch.object(kiosk, "output", side_effect=[row.format(i) for i in range(4)]):
+                if passes:
+                    kiosk.verify("x11", ":0")
+                else:
+                    with self.assertRaisesRegex(SystemExit, "display is asleep"):
+                        kiosk.verify("x11", ":0")
+
+    def test_unknown_display_power_state(self):
+        with patch.object(kiosk.shutil, "which", return_value=None):
+            self.assertFalse(kiosk.display_asleep(":0"))
+        with patch.object(kiosk.shutil, "which", return_value="xset"), \
+                patch.object(kiosk.subprocess, "check_output",
+                             side_effect=subprocess.TimeoutExpired("xset", 5)):
+            self.assertFalse(kiosk.display_asleep(":0"))
+
     @patch.object(kiosk, "HTTPConnection")
     def test_read_only_helper(self, client):
         connection = client.return_value

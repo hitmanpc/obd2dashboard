@@ -155,6 +155,28 @@ def x11_window(display, owner):
     return False
 
 
+def power_report(display):
+    if not shutil.which("xset"):
+        return None
+    try:
+        return subprocess.check_output(["xset", "-display", display, "q"], text=True,
+                                       timeout=5, env=dict(os.environ, LC_ALL="C"))
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def display_asleep(display):
+    # xset omits the monitor state when display power management is disabled.
+    report = power_report(display)
+    if report is None:
+        print("Could not check whether the display is asleep.")
+        return False
+    state = re.search(r"^\s*Monitor is (.+)$", report, re.M)
+    if state:
+        print("Display power state:", state[1].strip())
+    return bool(state and state[1].strip() != "On")
+
+
 def verify(platform, display=None):
     previous = {}
     consecutive = {}
@@ -166,6 +188,9 @@ def verify(platform, display=None):
                 if consecutive[key] >= 3:
                     if display and not x11_window(display, key[0]):
                         raise SystemExit("Received traffic but could not verify a fullscreen dashboard window.")
+                    if display and display_asleep(display):
+                        raise SystemExit("The dashboard is running but the display is asleep. "
+                                         "Move the mouse or refresh the kiosk to wake it.")
                     print(f"Verified Chromium PID {key[0]} on {platform} with --kiosk, "
                           f"dedicated profile and {URL}. Dashboard traffic advanced for 6 seconds.")
                     return
@@ -309,13 +334,11 @@ def main(operation):
     if desktop["Type"] == "x11":
         display = desktop["Display"]
         os.environ["XAUTHORITY"] = str(HOME / ".Xauthority")
-        if shutil.which("xset"):
-            try:
-                report = subprocess.check_output(["xset", "-display", display, "q"],
-                                                 text=True, timeout=5)
-                print("X11 power settings:", list(power_settings(report)))
-            except (OSError, subprocess.SubprocessError):
-                print("X11 power settings unavailable.")
+        report = power_report(display)
+        if report is None:
+            print("X11 power settings unavailable.")
+        else:
+            print("X11 power settings:", list(power_settings(report)))
         if shutil.which("xrandr"):
             result = subprocess.run(["xrandr", "--display", display, "--listactivemonitors"],
                                     capture_output=True, text=True, timeout=5)

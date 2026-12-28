@@ -41,7 +41,7 @@ jobs:
   # The Pi's connection is too slow to install the build dependencies there.
   images:
     name: Build ${{ matrix.service }} for the Pi
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || contains(fromJSON('["deploy","test-emulator","resume-emulator"]'), inputs.operation))
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || contains(fromJSON('["deploy","test-emulator","resume-emulator","migrate-emulator"]'), inputs.operation))
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     permissions:

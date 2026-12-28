@@ -196,9 +196,11 @@ It requires a clean tracked checkout, a main branch that can fast-forward
 and all three named test containers. It records the branch, revision,
 existing configuration and image IDs under
 `~/.local/state/obd2dashboard/test-install`. The installer sets
-`OBD_MODE=emulator` in the permanent checkout, builds the replacement and
-stops the three test containers only after the builds succeed. A failed
-cutover restores the previous branch, settings and test containers.
+`OBD_MODE=emulator` in the permanent checkout and downloads the backend and
+frontend images GitHub built for that commit. Only the simulator is built on
+the Pi. The three test containers stop once every image is ready. A failed
+cutover restores the previous branch, settings and test containers. Running
+`migrate-pi.sh` by hand without `PREBUILT_REGISTRY` builds everything on the Pi.
 
 To undo a successful migration, select `restore-tests` before removing the
 old containers or switching to vehicle mode. This restores the saved settings

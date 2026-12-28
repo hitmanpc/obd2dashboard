@@ -184,6 +184,8 @@ Chromium startup errors. A custom desktop must process XDG autostart entries.
 
 Only the `?kiosk=1` URL hides the pointer and requests a
 [screen wake lock](https://developer.mozilla.org/en-US/docs/Web/API/Screen_Wake_Lock_API).
+The wake lock cannot turn on a screen that is already asleep. On X11 the
+launcher uses `xset` to wake it before opening the browser.
 If the display still sleeps, check the desktop's screen blanking setting,
 screen locker and monitor timer. The browser or OS can deny the request.
 See the [Raspberry Pi kiosk guide](https://www.raspberrypi.com/tutorials/how-to-use-a-raspberry-pi-in-kiosk-mode/)
@@ -207,7 +209,8 @@ for desktop preparation.
 
 Run `verify-kiosk` before starting or refreshing the browser. On X11 the
 report includes the screen saver timeout and display power settings when
-`xset` is available. These settings alone cannot establish that the display
+`xset` is available. Verification fails if X11 reports the monitor asleep
+after the dashboard window is confirmed. These settings alone cannot establish that the display
 stayed on. Observe it past the configured timeout. The helper check reads
 the unit without changing it. Older launchers may report it unavailable.
 After a successful kiosk check, the workflow checks the deployed checkout

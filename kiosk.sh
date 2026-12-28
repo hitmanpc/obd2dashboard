@@ -29,6 +29,16 @@ stop_browser() {
     fi
 }
 
+# Chromium's wake lock keeps the screen on but does not wake a sleeping one.
+# Reset the idle timer first, or the screen could go straight back to sleep.
+wake_display() {
+    [[ $platform == x11 ]] && command -v xset >/dev/null || return 0
+    timeout 5 xset s reset || echo "Could not reset the screen idle timer." >&2
+    if LC_ALL=C timeout 5 xset q | grep -E 'Monitor is (Off|in Standby|in Suspend)' >/dev/null; then
+        timeout 5 xset dpms force on || echo "Could not wake the display." >&2
+    fi
+}
+
 install_launcher() {
     install -m 644 "$(dirname "$0")/kiosk-unit.py" "$helper"
     install -m 755 "$0" "$launcher"
@@ -124,6 +134,7 @@ DESKTOP
                 fi
                 placement=("--window-position=$position" --window-size=1920,720 --force-device-scale-factor=1)
             fi
+            wake_display
             "$browser" "${placement[@]}" --ozone-platform="$platform" --user-data-dir="$profile" \
                 --kiosk --incognito --password-store=basic --no-first-run --no-default-browser-check --noerrdialogs \
                 --disable-session-crashed-bubble "$url" 9>&- >"$state/browser.log" 2>&1 &
