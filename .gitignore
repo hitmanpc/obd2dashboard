@@ -13,10 +13,6 @@
 
 # misc
 .DS_Store
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
 
 npm-debug.log*
 yarn-debug.log*
@@ -28,9 +24,24 @@ obj/
 *.user
 *.swp
 
-# Pi deployment settings and TLS material
-/.env
+# Settings, TLS material and keys. Keep examples in .env.example.
+.env
+.env.*
+!.env.example
 /ssl/
+*.pem
+*.key
+*.pfx
+*.p12
+id_rsa*
+id_ed25519*
+
+# Private working files: photos, test logs, notes and calendar reminders
+/.codex-attachments/
+/docs/evidence/
+/docs/remaining-work.md
+*.ics
+/node_modules/
 
 /frontend/build/
 __pycache__/
