@@ -31,6 +31,7 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/telemetry"
           "$RUNNER_TEMP/telemetry/bin/pip" install websockets==15.0.1
+          bash tests/check-environment.sh
           "$RUNNER_TEMP/telemetry/bin/python" tests/telemetry.py
           "$RUNNER_TEMP/telemetry/bin/python" -m unittest discover -s tests -p 'test_*.py'
         working-directory: .

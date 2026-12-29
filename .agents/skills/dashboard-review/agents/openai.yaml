@@ -1,0 +1,3 @@
+interface:
+  display_name: "Dashboard review"
+  short_description: "Review gauge readability and stale data handling"
