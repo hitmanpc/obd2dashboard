@@ -1,8 +1,7 @@
 # Working on OBD2 Dashboard
 
 These instructions apply throughout the repository. Start with `git status -sb`
-and preserve unrelated local edits. When resuming a bench session, read
-`docs/remaining-work.md` if present. Keep that local handoff out of Git.
+and preserve unrelated local edits.
 
 ## Protect the running dashboard
 
