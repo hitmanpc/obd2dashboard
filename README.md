@@ -23,9 +23,9 @@
 ## 🛠️ Prerequisites
 
 - ![.NET](https://img.shields.io/badge/.NET-8.0-purple) for backend
-- ![Node.js](https://img.shields.io/badge/Node.js-18+-green) for frontend
+- ![Node.js](https://img.shields.io/badge/Node.js-22.13+-green) for frontend
 - ![React](https://img.shields.io/badge/React-18+-lightblue) with TypeScript
-- ![Python](https://img.shields.io/badge/Python-3.8+-blue) (for OBD2 emulator only)
+- ![Python](https://img.shields.io/badge/Python-3.10+-blue) for emulator and telemetry checks
 - [![OBD2 Emulator](https://img.shields.io/badge/ELM327-emulator-blue)](https://github.com/Ircama/ELM327-emulator) (optional, for testing)
 - [socat](http://www.dest-unreach.org/socat/) (for virtual serial port emulation)
 - Docker & Docker Compose (for containerized deployment)

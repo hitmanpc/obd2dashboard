@@ -1,0 +1,3 @@
+interface:
+  display_name: "Pi deployment"
+  short_description: "Plan and verify an approved dashboard deployment"

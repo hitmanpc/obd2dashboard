@@ -6,9 +6,9 @@ and preserve unrelated local edits.
 ## Protect the running dashboard
 
 - **Get approval for each merge to `main`, reboot or dashboard interruption.**
-  Every push to `main`, including documentation changes, triggers the
-  [Pi deployment workflow](.github/workflows/deploy-local.yml). Work on a
-  branch and open a PR. Never run PR code on the self-hosted Pi runner.
+  The [Pi deployment workflow](.github/workflows/deploy-local.yml) skips
+  documentation-only pushes. Mixed changes still deploy. Work on a branch
+  and open a PR. Never run PR code on the self-hosted Pi runner.
 - For Pi checks, use the workflow's read-only `inspect`, `kiosk-status` or
   `verify-kiosk` operations. Specify the operation explicitly. The default
   is `deploy`. Run `verify-kiosk` after a deployment or refresh.
@@ -18,6 +18,19 @@ and preserve unrelated local edits.
 - Keep credentials, VINs, private addresses, serial numbers, personal photos
   and session links out of this public repository, issues and PRs. Omit AI
   credit lines from commits and PRs.
+
+## Repository tools
+
+- Use `$project-status` for a read-only overview and `$pi-deployment` for
+  deployment and kiosk verification. For tests choose `$emulator-validation`,
+  `$dashboard-review` or `$vehicle-validation`. See [skills](.agents/skills).
+- Run `bash scripts/check-environment.sh` on Linux or WSL for a read-only
+  readiness report. Pass any subset of `backend frontend python docker`
+  to check only relevant tools. Activate the intended SDKs and Python
+  environment first. A missing Docker daemon does not block unit tests.
+- For root-level Pi scripts check [hardware procedures](docs/AGENTS.md).
+  Keep emulator and vehicle device mappings separate. Use mock tests for
+  power, kiosk and installer changes before any approved physical check.
 
 ## Trace a change
 
@@ -49,5 +62,19 @@ Run from the repository root. Use [.NET 8 and Node 22 as in CI](.github/workflow
 - Pi scripts — run the matching mock tests under `tests/`. For kiosk changes,
   run `bash tests/kiosk.sh` and `python3 -B tests/verify-kiosk.py`.
 
-Check the staged diff with `git diff --cached --check`. In the PR, list what
-passed, what remains untested and any hardware or operator involvement needed.
+## Prepare a PR
+
+After fetching `origin/main`, run the selected checks and generate a local
+draft with the [PR template](.github/pull_request_template.md). For example,
+
+```bash
+python3 scripts/prepare-pr.py --summary 'Improve kiosk restart handling' \
+  --issue 36 --check kiosk --check verify-kiosk \
+  --hardware 'Confirm fullscreen recovery on the Wisecoco' > /tmp/dashboard-pr.md
+```
+
+Use `--help` for other checks and `--rollback` for deployment changes.
+`--check environment` tests the readiness script with mocks. A failed check
+returns a nonzero status and leaves its result in the draft. Rerun the
+listed command for diagnostics. Review the checklist, evidence and public
+text before publishing. The script neither pushes commits nor opens a PR.

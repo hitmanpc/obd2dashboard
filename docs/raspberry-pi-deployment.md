@@ -236,6 +236,12 @@ Keep the physical rollback and reboot checks on the ARM64 verification record.
 
 ## GitHub Actions
 
+The [self-hosted workflow](../.github/workflows/deploy-local.yml) skips a
+`main` push when every changed path is Markdown, under `docs/`, or a skill's
+`agents/openai.yaml` metadata file. CI still runs. A mixed push triggers the
+usual deployment. Manual operations remain available. After a skipped push,
+compare the Pi checkout with the last deployed revision when checking health.
+
 The self-hosted workflow targets a Linux ARM64 runner and records the
 verification output after the installer updates main. A running deployment
 finishes before the next starts. New pushes replace any older pending update

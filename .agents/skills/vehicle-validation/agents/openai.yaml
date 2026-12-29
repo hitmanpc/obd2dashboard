@@ -1,0 +1,3 @@
+interface:
+  display_name: "Vehicle validation"
+  short_description: "Compare vehicle readings against independent evidence"

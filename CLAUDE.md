@@ -8,8 +8,8 @@ fullscreen in Chromium on a 12.3-inch 1920×720 display.
 ## The Raspberry Pi
 
 - **Ask before anything that reboots the Pi or interrupts the dashboard.**
-- Merging or pushing to `main` deploys to the Pi, even for documentation, and
-  briefly interrupts the dashboard. Get approval for each merge.
+- Get approval for each merge. Documentation-only pushes to `main` skip
+  Pi deployment. Mixed changes still deploy and can interrupt the dashboard.
 - Leave the dashboard running with kiosk autostart enabled and
   `OBD_MODE=emulator`. Switch to vehicle mode only when asked.
 - Operate the Pi through the **Deploy to Raspberry Pi (Self-Hosted)** workflow

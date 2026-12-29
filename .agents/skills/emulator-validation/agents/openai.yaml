@@ -1,0 +1,3 @@
+interface:
+  display_name: "Emulator validation"
+  short_description: "Exercise telemetry, fault recovery and driving cycles"

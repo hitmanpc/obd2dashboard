@@ -29,6 +29,11 @@ on:
           - uninstall-kiosk
   push:
     branches: [main]
+    # Skip documentation-only pushes. Mixed changes still deploy.
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - '.agents/skills/*/agents/openai.yaml'
 
 concurrency:
   group: raspberry-pi-main
